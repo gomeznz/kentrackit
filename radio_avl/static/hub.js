@@ -101,6 +101,7 @@
       if (c.open_alerts) stat("Open alerts", String(c.open_alerts), "alerts");
     }
     if (c.domains.length) stat("Web address", c.domains.join(", "));
+    if (c.radios) stat("Radio sign-out", "on");
     if (c.billing && c.billing.plan_text) stat("This month so far", `${c.billing.currency} ${money(c.billing.to_date)}`, "bill-line");
     box.appendChild(st);
     if (open === c.slug) { box.appendChild(manageForm(c)); box.appendChild(rateBox(c)); }
@@ -115,6 +116,7 @@
         <span class="hint">Point the address at this service (e.g. another Cloudflare tunnel hostname). People on it can only sign in to this company. Separate several with commas.</span></label>
       <label>Notes <input name="notes" maxlength="1000" placeholder="contract, contacts, radios…"></label>
       <label class="check"><input type="checkbox" name="enabled"> Enabled (unticked: its users can't sign in and its gateway is refused; nothing is deleted)</label>
+      <label class="check"><input type="checkbox" name="radios"> Radio sign-out: a board where people sign a shared radio out under their name for the shift</label>
       <div class="status-grid">
         <div><span class="k">Gateway key</span><span class="gk"></span></div>
         <div><span class="k">Gateway</span><span class="gi"></span></div>
@@ -130,7 +132,7 @@
         (Cloudflare limits uploads).</p>
       <div class="row"><input type="file" class="imp-file" accept=".db"><button type="button" class="imp">Import</button></div>
       <p class="help imp-out" hidden></p>`;
-    f.name.value = c.name; f.domains.value = c.domains.join(", "); f.notes.value = c.notes || ""; f.enabled.checked = c.enabled;
+    f.name.value = c.name; f.domains.value = c.domains.join(", "); f.notes.value = c.notes || ""; f.enabled.checked = c.enabled; f.radios.checked = !!c.radios;
     const g = c.gateway || {};
     f.querySelector(".gk").textContent = c.token_hint ? `ends in …${c.token_hint}` : "–";
     f.querySelector(".gi").textContent = g.last ? `${g.version || "?"} from ${g.ip || "?"}, ${ago(g.last)}` + (g.port ? ` (${g.port})` : "") : "never connected";
@@ -139,7 +141,9 @@
     f.onsubmit = async (ev) => {
       ev.preventDefault();
       if (!f.enabled.checked && c.enabled && !confirm(`Disable ${c.name}? Its users are signed out and its gateway is refused until you enable it again.`)) return;
-      try { await post(`/companies/${c.slug}`, { name: f.name.value, domains: f.domains.value, notes: f.notes.value, enabled: f.enabled.checked });
+      const body = { name: f.name.value, domains: f.domains.value, notes: f.notes.value, enabled: f.enabled.checked };
+      if (c.enabled && f.enabled.checked) body.radios = f.radios.checked;
+      try { await post(`/companies/${c.slug}`, body);
             toast("Saved"); open = null; loadCompanies(); loadActivity(); }
       catch (e) { toast(e.message, true); }
     };

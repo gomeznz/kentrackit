@@ -449,6 +449,26 @@
     </div>
   </form>
 
+  <!-- radio sign-out board -->
+  <form class="card" data-section="radios" id="radios-card">
+    <h2>Radio sign-out</h2>
+    <p class="help">A board where people sign a shared radio out under their name for the shift. While someone has a
+      radio it's called by their name and its number, e.g. "Alex (0001)", on the map, in alerts and reports; the unit
+      ID stays the same. People are added on the <a href="/radios">sign-out board</a> itself.</p>
+    <p class="help hosted-only" id="ra-off-hosted">Radio sign-out is turned on for your company by ASI.</p>
+    <label class="check box-only"><input type="checkbox" id="ra-on"> Use radio sign-out</label>
+    <label>Radios on the board <input id="ra-units" placeholder="All radios heard (or list them: 1 2 3 … or U00001, U00002)">
+      <span class="hint">Leave empty for every radio KenTrackIt has heard. Numbers like 1 or 0001 mean U00001.</span></label>
+    <label>Return radios automatically after <span class="unit-input"><input id="ra-auto" type="number" min="0" max="72" step="0.5">hours (0 = never)</span></label>
+    <h3>Station tablet</h3>
+    <p class="help">A board link opens only the sign-out board, without signing in, for a tablet at the station.
+      Making a new link stops the old one.</p>
+    <div class="status-grid"><div><span class="k">Board link</span><span id="ra-link-st">–</span></div></div>
+    <p class="help" id="ra-link-out" hidden><code id="ra-link" style="user-select:all;overflow-wrap:anywhere"></code></p>
+    <div class="actions"><button type="button" id="ra-link-off" class="danger" hidden>Turn off link</button>
+      <button type="button" id="ra-link-new">Make a board link</button><button type="submit">Save</button></div>
+  </form>
+
   <!-- iPhone alerts through Apple -->
   <form class="card" data-section="push" id="push-card">
     <h2>iPhone alerts</h2>

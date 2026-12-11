@@ -199,6 +199,22 @@ sudo -u radio-avl python3 -m radio_avl --config /etc/radio-avl/config.json --res
 If sign-in then says "Too many failed attempts", `sudo systemctl restart radio-avl` clears the lock.
 The hosted service has the same command; see [docs/hosted.md](docs/hosted.md).
 
+## Radio sign-out
+
+For a bank of shared radios (e.g. 10 portables at a fire station). On the **Radios** page people tap
+their name and the radio they're taking; until it's returned the radio is called by their name and
+number, e.g. "Alex (0001)", on the map, in alerts, emergency pushes, reports and the LCD. The unit ID
+(U00001) never changes. One radio each: taking another returns the first, and taking a radio someone
+else has hands it over. Every sign-out is kept (Radios page, last 7 days, with a CSV).
+
+- **Turning it on:** on a box, Settings → Radio sign-out; on the hosted service ASI ticks *Radio
+  sign-out* under the company's **Manage** on `/hub`.
+- **The crew list** is on the Radios page (administrators and dispatchers). The people don't need
+  KenTrackIt logins.
+- **Settings → Radio sign-out:** which radios are on the board (empty = every radio heard; `1 2 3`
+  means U00001–U00003), automatic return after a shift, and a **board link** for a station tablet
+  that opens only the sign-out board without signing in.
+
 ## iPhone app (testing)
 
 `ios/` is the KenTrackIt app for iPhone (iOS 16 or later): the KenTrackIt pages, phone location

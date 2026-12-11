@@ -97,7 +97,12 @@ PUBLIC = {"/login", "/login/", "/setup", "/setup/", "/api/login", "/api/setup", 
 # On the hosted service these belong to the server or the site's gateway, not a company's admins.
 HOSTED_BLOCKED = {"/api/console/devices", "/api/check-port", "/api/restart", "/api/tiles/clear",
                   "/api/setup", "/setup", "/setup/", "/api/app/upload", "/api/app", "/api/lcd"}
-PRIVATE_EVENTS = {"audit", "settings"}       # only administrators see these in the activity log
+PRIVATE_EVENTS = {"audit", "settings"}
+# a station tablet's board link (?key=) opens only these, as a stand-in user who can sign radios in and out
+BOARD_PATHS = {"/radios", "/radios/", "/api/radios", "/api/radios/out", "/api/radios/in"}
+BOARD_USER = {"id": 0, "username": "radio-board", "display_name": "Sign-out board", "role": "board",
+              "perms": ["radios"], "units": None, "enabled": True}
+CREW_RE = re.compile(r"^/api/radios/crew/(\d{1,9})$")       # only administrators see these in the activity log
 
 
 def _safe_next(qs):
@@ -376,6 +381,9 @@ def make_handler(app):
             self._identify(allow_basic=p.startswith(("/api/", "/tiles/")))
             if self.user:
                 return True
+            if p in BOARD_PATHS and app.radios.board_key_ok(parse_qs(urlparse(self.path).query).get("key", [""])[0]):
+                self.user = BOARD_USER
+                return True
             if p.startswith(("/api/", "/tiles/")):
                 self._json({"error": "Sign in required"}, 401)
             else:
@@ -460,6 +468,39 @@ def make_handler(app):
                 return self._static("account.html")
             if p in ("/console", "/console/"):
                 return self._static("console.html") if self._need("listen") else None
+            if p in ("/radios", "/radios/"):
+                if not app.radios.enabled():
+                    return self._redirect("/")
+                return self._static("radios.html") if self._need("radios") else None
+            if p == "/api/radios":
+                if not self._need("radios"):
+                    return
+                b = app.radios.board()
+                b["can_manage"] = app.auth.can(self.user, "units")
+                b["can_history"] = app.auth.can(self.user, "reports")
+                b["board"] = self.user is BOARD_USER
+                return self._json(b)
+            if p in ("/api/radios/history", "/api/radios/history.csv"):
+                if not self._need("reports"):
+                    return
+                qs = parse_qs(urlparse(self.path).query)
+                now = app.now()
+                try:
+                    t0 = float(qs.get("from", [now - 7 * 86400])[0])
+                    t1 = float(qs.get("to", [now + 60])[0])
+                except ValueError:
+                    return self._json({"error": "Bad time range"}, 400)
+                rows = app.radios.history(t0, t1)
+                if p.endswith(".csv"):
+                    out = io.StringIO()
+                    w = _SafeCSV(out)
+                    w.writerow(["radio", "unit_id", "person", "signed_out", "returned", "signed_out_by", "returned_by"])
+                    fmt = lambda t: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(t)) if t else ""
+                    for r in rows:
+                        w.writerow([r["short"], r["unit_id"], r["name"], fmt(r["out_t"]), fmt(r["in_t"]), r["out_by"] or "", r["in_by"] or ""])
+                    return self._send(200, out.getvalue(), "text/csv",
+                                      {"Content-Disposition": 'attachment; filename="radio_signouts.csv"'})
+                return self._json(rows)
             if p == "/api/console/ws":
                 return self._ws_console()
             if p == "/api/mobile":
@@ -515,6 +556,7 @@ def make_handler(app):
                     "sat_max_zoom": app.sat_tiles.max_zoom,
                     "now": app.now(),
                     "user": app.auth.public(self.user),
+                    "radios": app.radios.enabled(),
                 })
             if p == "/api/units":
                 zones = app.alerts.unit_fences()
@@ -717,6 +759,38 @@ def make_handler(app):
                     return self._json({"error": "lat and lon expected"}, 400)
                 uid = app.phone_position(self.user, body, app.now())
                 return self._json({"ok": True, "unit": uid, "interval_s": app.cfg["mobile"]["interval_s"]})
+            # ---- radio sign-out
+            if p in ("/api/radios/out", "/api/radios/in"):
+                if not self._need("radios"):
+                    return
+                from .radios import RadioError
+                who = self.user["display_name"] or self.user["username"]
+                try:
+                    if p.endswith("/out"):
+                        r = app.radios.sign_out(str(body.get("unit", "")), int(body.get("crew_id") or 0), who)
+                    else:
+                        r = app.radios.sign_in(str(body.get("unit", "")), who)
+                except (RadioError, ValueError) as e:
+                    return self._json({"error": str(e)}, 400)
+                return self._json(dict(r, ok=True))
+            if p == "/api/radios/crew" or CREW_RE.match(p):
+                if not self._need("units"):
+                    return
+                from .radios import RadioError
+                m = CREW_RE.match(p)
+                try:
+                    c = app.radios.save_crew(body, int(m.group(1)) if m else None)
+                except RadioError as e:
+                    return self._json({"error": str(e)}, 400)
+                app.auth.audit(self.user, f"{'updated' if m else 'added'} {c['name']} on the radio sign-out list")
+                app.broker.publish("radios", {"t": time.time()})
+                return self._json(c)
+            if p == "/api/radios/board-key":
+                if not self._need("settings"):
+                    return
+                key = app.radios.new_board_key()
+                app.auth.audit(self.user, "made a new radio sign-out board link (the old one stops working)")
+                return self._json({"key": key})
             if p == "/api/mobile/push-token":
                 # an iPhone signed in as this user: alerts go to it until this sign-in ends
                 from .push import PushError
@@ -853,7 +927,10 @@ def make_handler(app):
                 colour = body.get("colour")
                 if colour is not None and colour != "" and not HEX_RE.match(str(colour)):
                     return self._json({"error": "Colour must look like #2563eb"}, 400)
-                u = app.store.set_unit(m.group(1), body.get("alias"), colour, body.get("notes"))
+                alias = body.get("alias")
+                if alias is not None:
+                    alias = app.radios.renamed(m.group(1), alias)    # a signed-out radio keeps its holder's name
+                u = app.store.set_unit(m.group(1), alias, colour, body.get("notes"))
                 app.auth.audit(self.user, f"updated unit {m.group(1)} (name '{u['alias']}')")
                 app.broker.publish("unit", u)
                 return self._json(u)
@@ -898,6 +975,20 @@ def make_handler(app):
                 return self._json({"error": "Cross-site request refused"}, 403)
             if not self._gate(p):
                 return
+            m = CREW_RE.match(p)
+            if m:
+                if not self._need("units"):
+                    return
+                app.radios.remove_crew(int(m.group(1)), self.user["display_name"] or self.user["username"])
+                app.auth.audit(self.user, f"removed person {m.group(1)} from the radio sign-out list")
+                app.broker.publish("radios", {"t": time.time()})
+                return self._json({"ok": True})
+            if p == "/api/radios/board-key":
+                if not self._need("settings"):
+                    return
+                app.radios.revoke_board_key()
+                app.auth.audit(self.user, "turned off the radio sign-out board link")
+                return self._json({"ok": True})
             if p == "/api/app":
                 if not self._need("settings"):
                     return

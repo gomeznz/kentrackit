@@ -22,9 +22,11 @@ from . import config as config_mod
 
 ROLES = {
     "admin": {"label": "Administrator",
-              "perms": ["view", "reports", "export", "ack", "zones", "units", "poll", "listen", "talk", "settings", "users", "backup"]},
-    "dispatcher": {"label": "Dispatcher", "perms": ["view", "reports", "export", "ack", "zones", "units", "poll", "listen", "talk"]},
-    "viewer": {"label": "Viewer", "perms": ["view", "reports"]},
+              "perms": ["view", "reports", "export", "ack", "zones", "units", "poll", "listen", "talk", "settings", "users",
+                        "backup", "radios"]},
+    "dispatcher": {"label": "Dispatcher", "perms": ["view", "reports", "export", "ack", "zones", "units", "poll", "listen",
+                                                    "talk", "radios"]},
+    "viewer": {"label": "Viewer", "perms": ["view", "reports", "radios"]},
 }
 
 SESSION_IDLE_S = 12 * 3600          # normal login: signed out after 12 h without use

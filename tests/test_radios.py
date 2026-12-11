@@ -1,0 +1,158 @@
+"""Radio sign-out: names on radios, one radio each, hand-overs, the board link and the hosted switch."""
+import os
+import sys
+import tempfile
+import time
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from radio_avl import config as config_mod
+from radio_avl import web
+from radio_avl.main import App
+from radio_avl.radios import RadioError
+from test_hub import Client, add, free_port, make_hub
+
+
+@pytest.fixture()
+def box():
+    d = tempfile.mkdtemp()
+    cfg = config_mod.merge(config_mod.DEFAULTS, {"data_dir": d, "web": {"host": "127.0.0.1", "port": free_port()}})
+    app = App(cfg, os.path.join(d, "config.json"), "replay")
+    for uid, alias in (("U00001", ""), ("U00002", "Spare 2"), ("U00003", "")):
+        app.store.set_unit(uid, alias=alias)
+    app.update_settings({"radios": {"enabled": True}})
+    return app
+
+
+def crew(app, *names):
+    return [app.radios.save_crew({"name": n})["id"] for n in names]
+
+
+def alias(app, uid):
+    return app.store.unit(uid)["alias"]
+
+
+def test_sign_out_names_the_radio_and_keeps_its_id(box):
+    app = box
+    alex, sam = crew(app, "Alex", "Sam")
+    app.radios.sign_out("U00001", alex, "test")
+    assert alias(app, "U00001") == "Alex (0001)"
+    assert app.store.unit("U00001")["id"] == "U00001"
+    # one radio each: taking another returns the first
+    r = app.radios.sign_out("U00002", alex, "test")
+    assert "0001 returned" in r["notes"][0]
+    assert alias(app, "U00001") == "" and alias(app, "U00002") == "Alex (0002)"
+    # Sam takes over 0002
+    r = app.radios.sign_out("U00002", sam, "test")
+    assert r["notes"] == ["taken over from Alex"] and alias(app, "U00002") == "Sam (0002)"
+    assert app.radios.holding(alex) is None
+    # back in: the radio's own name returns
+    app.radios.sign_in("U00002", "test")
+    assert alias(app, "U00002") == "Spare 2"
+    with pytest.raises(RadioError):
+        app.radios.sign_in("U00002", "test")
+    hist = app.radios.history(0, time.time() + 10)
+    assert [(h["name"], h["unit_id"]) for h in hist][:3] == [("Sam", "U00002"), ("Alex", "U00002"), ("Alex", "U00001")]
+    assert hist[1]["in_by"] == "handed to Sam"
+
+
+def test_rename_and_remove_while_out(box):
+    app = box
+    (alex,) = crew(app, "Alex")
+    app.radios.sign_out("U00003", alex, "test")
+    # an administrator renames the radio while it's out: it shows when the radio comes back
+    assert app.radios.renamed("U00003", "Truck 3") == "Alex (0003)"
+    app.radios.save_crew({"name": "Alex Gordon"}, alex)
+    assert alias(app, "U00003") == "Alex Gordon (0003)"
+    app.radios.remove_crew(alex, "test")
+    assert alias(app, "U00003") == "Truck 3"
+    assert app.radios.crew() == []
+    with pytest.raises(RadioError):
+        app.radios.save_crew({"name": "  "})
+
+
+def test_bank_and_end_of_shift(box):
+    app = box
+    app.update_settings({"radios": {"units": "1 0003 U00009", "auto_return_h": 12}})
+    assert app.cfg["radios"]["units"] == ["U00001", "U00003", "U00009"]
+    ids = [r["unit"] for r in app.radios.board()["radios"]]
+    assert ids == ["U00001", "U00003", "U00009"]
+    (alex,) = crew(app, "Alex")
+    with pytest.raises(RadioError):
+        app.radios.sign_out("U00002", alex, "test")          # not on the board
+    app.radios.sign_out("U00009", alex, "test")              # never heard yet: still fine
+    assert alias(app, "U00009") == "Alex (0009)"
+    with app.store.lock, app.store.db:
+        app.store.db.execute("UPDATE radio_signouts SET out_t = out_t - 13 * 3600")
+    app.radios.tick()
+    assert alias(app, "U00009") == "" and app.radios.open_signouts() == {}
+    assert app.radios.history(0, time.time() + 10)[0]["in_by"] == "automatically after 12 h"
+
+
+def test_board_link_and_permissions(box):
+    app = box
+    srv = web.serve(app)
+    base = f"http://127.0.0.1:{app.cfg['web']['port']}"
+    try:
+        app.auth.save_user({"username": "admin", "password": "password123", "role": "admin"})
+        app.auth.save_user({"username": "firey", "password": "password123", "role": "viewer"})
+        adm, v, anon = Client(base), Client(base), Client(base)
+        adm("POST", "/api/login", {"username": "admin", "password": "password123"})
+        v("POST", "/api/login", {"username": "firey", "password": "password123"})
+        assert adm("GET", "/api/config")[1]["radios"] is True
+        alex = adm("POST", "/api/radios/crew", {"name": "Alex"})[1]["id"]
+        assert v("POST", "/api/radios/crew", {"name": "Nope"})[0] == 403      # viewers don't manage the list
+        assert v("POST", "/api/radios/out", {"unit": "U00001", "crew_id": alex})[1]["name"] == "Alex"
+        assert adm("GET", "/api/units")[1][0]["alias"] == "Alex (0001)"
+        # the station tablet
+        assert anon("GET", "/api/radios")[0] == 401
+        key = adm("POST", "/api/radios/board-key", {})[1]["key"]
+        b = anon("GET", "/api/radios?key=" + key)[1]
+        assert b["board"] is True and b["can_manage"] is False and len(b["radios"]) == 3
+        assert anon("POST", "/api/radios/in?key=" + key, {"unit": "U00001"})[1]["ok"]
+        assert anon("GET", "/api/units?key=" + key)[0] == 401                 # the board link opens nothing else
+        assert anon("GET", "/api/radios/history?key=" + key)[0] == 401
+        csv = adm("GET", "/api/radios/history.csv")[1].decode()
+        assert "0001,U00001,Alex" in csv
+        assert adm("DELETE", "/api/radios/board-key")[0] == 200
+        assert anon("GET", "/api/radios?key=" + key)[0] == 401
+        # renaming through the units page while it's out
+        v("POST", "/api/radios/out", {"unit": "U00002", "crew_id": alex})
+        assert adm("POST", "/api/units/U00002", {"alias": "Spare two"})[1]["alias"] == "Alex (0002)"
+        v("POST", "/api/radios/in", {"unit": "U00002"})
+        assert alias(app, "U00002") == "Spare two"
+        # turned off: the board goes away
+        app.update_settings({"radios": {"enabled": False}})
+        assert v("POST", "/api/radios/out", {"unit": "U00001", "crew_id": alex})[0] == 400
+    finally:
+        srv.shutdown()
+
+
+def test_hosted_switch_and_board_link():
+    hub, srv, base, asi = make_hub()
+    try:
+        add(asi, "Airport Fire", "afs", "afsadmin", "password123")
+        add(asi, "Acme", "acme", "acmeadmin", "password123")
+        c = Client(base)
+        c("POST", "/api/login", {"username": "afsadmin", "password": "password123"})
+        assert c("POST", "/api/settings", {"radios": {"enabled": True}})[0] == 400       # ASI's switch
+        assert c("POST", "/api/radios/crew", {"name": "Alex"})[0] == 200
+        assert asi("POST", "/hub/api/companies/afs", {"radios": True})[0] == 200
+        assert [x["radios"] for x in asi("GET", "/hub/api/companies")[1]["companies"] if x["slug"] == "afs"] == [True]
+        afs = hub.app("afs")
+        afs.store.set_unit("U00001")
+        key = c("POST", "/api/radios/board-key", {})[1]["key"]
+        assert key.startswith("afs~rb_")
+        anon = Client(base)
+        b = anon("GET", "/api/radios?key=" + key)[1]
+        assert [r["unit"] for r in b["radios"]] == ["U00001"] and b["crew"][0]["name"] == "Alex"
+        assert anon("POST", "/api/radios/out?key=" + key, {"unit": "U00001", "crew_id": b["crew"][0]["id"]})[1]["ok"]
+        assert afs.store.unit("U00001")["alias"] == "Alex (0001)"
+        assert anon("GET", "/api/radios?key=acme~rb_guess")[0] == 401
+        assert asi("POST", "/hub/api/companies/afs", {"radios": False})[0] == 200
+        assert anon("GET", "/api/radios?key=" + key)[0] == 401
+    finally:
+        hub.shutdown()
+        srv.shutdown()

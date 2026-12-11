@@ -40,7 +40,7 @@ from . import config as config_mod
 from .appdist import AppStore
 from .auth import Auth, AuthError, SUPPORT_USER, _h
 from .store import Store
-from .web import TileCache, make_handler, _Server, _SafeCSV
+from .web import TileCache, make_handler, _Server, _SafeCSV, BOARD_PATHS
 
 log = logging.getLogger("radio-avl")
 
@@ -322,6 +322,15 @@ class Hub:
             if other and other != slug:
                 raise HubError(f"{dmn} is already used by another company")
         notes = str(data.get("notes", row["notes"]))[:1000]
+        if "radios" in data:
+            app = self.companies.get(slug)
+            if not app:
+                raise HubError("Enable the company first")
+            on = bool(data["radios"])
+            if on != app.radios.enabled():
+                app.update_settings({"radios": {"enabled": on}}, by_service=True)
+                app.store.add_event("audit", f"ASI ({actor}) turned radio sign-out {'on' if on else 'off'}")
+                self.audit(actor, f"turned radio sign-out {'on' if on else 'off'} for {slug}")
         enabled = bool(data.get("enabled", row["enabled"]))
         with self.lock, self.db:
             self.db.execute("UPDATE companies SET name=?, domains=?, notes=?, enabled=? WHERE slug=?",
@@ -831,6 +840,7 @@ class Hub:
         for r in self.rows():
             app = self.companies.get(r["slug"])
             c = {k: r[k] for k in ("slug", "name", "created", "enabled", "domains", "notes", "token_hint")}
+            c["radios"] = bool(app and app.radios.enabled())
             c["gateway"] = self.gateway_info(r["slug"])
             st = self.statement(r["slug"], billing.month_of(time.time()), refresh=False)
             c["billing"] = {"plan_text": st["plan_text"] if st["plan"] else "", "to_date": st["total"],
@@ -879,6 +889,11 @@ def make_hub_handler(hub):
         def _company(self, p, method):
             """-> the company's App for this request, or None (handled by the hub)."""
             slug = self._host_slug()
+            if not slug and p in BOARD_PATHS:
+                # a station tablet's sign-out board link carries its company in the key
+                key = parse_qs(urlparse(self.path).query).get("key", [""])[0]
+                if "~" in key:
+                    slug = key.split("~", 1)[0]
             if not slug:
                 slug = self._cookie_slug()
                 if not slug and method == "POST" and p == "/api/login":

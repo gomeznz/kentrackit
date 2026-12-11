@@ -52,6 +52,8 @@ DEFAULTS = {
                 "sip_auth_user": "", "sip_auth_password": "", "sip_register": False, "sip_codec": "PCMU",
                 "sip_hold_s": 8, "sip_inbound": True},
     "mobile": {"tracking": True, "interval_s": 15},
+    # radio sign-out board (see radios.py); on the hosted service ASI turns it on per company
+    "radios": {"enabled": False, "units": [], "auto_return_h": 0, "board_key_hash": ""},
     # iPhone alerts through Apple (see push.py); the key is a secret, never shown again
     "push": {"key_id": "", "team_id": "", "bundle_id": "nz.co.asiltd.kentrackit", "key": "", "critical": False},
     # this Pi as the gateway for a company on the hosted KenTrackIt service
@@ -183,6 +185,7 @@ def public(cfg):
     out["console"]["sip_password_set"] = bool(out["console"].pop("sip_auth_password", ""))
     out["uplink"]["token_set"] = bool(out["uplink"].pop("token", ""))
     out["push"]["key_set"] = bool(out["push"].pop("key", ""))
+    out["radios"]["board_link_set"] = bool(out["radios"].pop("board_key_hash", ""))
     return out
 
 
@@ -214,6 +217,8 @@ def apply_patch(cfg, patch, hosted=False):
         locked = [k for k in patch if k in HOSTED_LOCKED]
         if any(k != "title" for k in (patch.get("web") or {})):
             locked.append("web")
+        if "enabled" in (patch.get("radios") or {}):
+            locked.append("radio sign-out on/off")
         if locked:
             raise Invalid("On the hosted service these are set on the site's gateway or by ASI: " + ", ".join(locked))
     new = copy.deepcopy(cfg)
@@ -451,6 +456,37 @@ def apply_patch(cfg, patch, hosted=False):
             new["mobile"]["tracking"] = bool(mo["tracking"])
         if "interval_s" in mo:
             new["mobile"]["interval_s"] = _num(mo["interval_s"], 5, 600, "Phone report interval", True)
+
+    ra = patch.get("radios")
+    if ra is not None:
+        R = new["radios"]
+        if "enabled" in ra:
+            R["enabled"] = bool(ra["enabled"])
+        if "units" in ra:
+            units = ra["units"]
+            if isinstance(units, str):
+                units = re.split(r"[\s,]+", units)
+            clean = []
+            for u in units or []:
+                u = str(u).strip().upper()
+                if not u:
+                    continue
+                if re.fullmatch(r"\d{1,5}", u):          # "1" or "0001" -> U00001
+                    u = f"U{int(u):05d}"
+                if not re.fullmatch(r"[A-Z0-9_.-]{1,32}", u):
+                    raise Invalid(f"{u} isn't a unit ID (e.g. U00001, or just 1)")
+                if u not in clean:
+                    clean.append(u)
+            if len(clean) > 200:
+                raise Invalid("Up to 200 radios on the sign-out board")
+            R["units"] = clean
+        if "auto_return_h" in ra:
+            R["auto_return_h"] = _num(ra["auto_return_h"] or 0, 0, 72, "Automatic return", False)
+        if "board_key_hash" in ra:
+            v = str(ra["board_key_hash"] or "")
+            if v and not re.fullmatch(r"[0-9a-f]{64}", v):
+                raise Invalid("Bad board key")
+            R["board_key_hash"] = v
 
     pu = patch.get("push")
     if pu is not None:

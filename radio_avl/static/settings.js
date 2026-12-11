@@ -223,6 +223,31 @@
       $("mo-rm").hidden = !i.available; $("mo-dl").hidden = !i.available;
     } catch (e) { $("mo-apk").textContent = e.message; }
   }
+  // ---- radio sign-out ------------------------------------------------------------------------
+  function fillRadios() {
+    const R = S.radios;
+    $("ra-on").checked = R.enabled;
+    $("ra-units").value = R.units.join(" ");
+    $("ra-auto").value = R.auto_return_h;
+    $("ra-off-hosted").hidden = R.enabled;
+    $("ra-link-st").textContent = R.board_link_set ? "On (anyone with the link can sign radios in and out)" : "Off";
+    $("ra-link-off").hidden = !R.board_link_set;
+    $("ra-link-new").textContent = R.board_link_set ? "Make a new link" : "Make a board link";
+    for (const id of ["ra-units", "ra-auto", "ra-link-new"]) $(id).disabled = S.hosted && !R.enabled;
+  }
+  $("ra-link-new").onclick = async () => {
+    try {
+      const r = await post("/api/radios/board-key", {});
+      $("ra-link").textContent = `${location.origin}/radios?key=${r.key}`; $("ra-link-out").hidden = false;
+      S = await api("/api/settings"); fillRadios();
+    } catch (e) { toast(e.message, true); }
+  };
+  $("ra-link-off").onclick = async () => {
+    if (!confirm("Turn off the board link? A tablet using it stops working.")) return;
+    try { await api("/api/radios/board-key", { method: "DELETE" }); $("ra-link-out").hidden = true; S = await api("/api/settings"); fillRadios(); }
+    catch (e) { toast(e.message, true); }
+  };
+
   // ---- iPhone alerts ------------------------------------------------------------------------
   let pushKey = "";
   function fillPush() {
@@ -485,6 +510,11 @@
       if ($("up-key").value.trim()) u.token = $("up-key").value.trim();
       return { uplink: u };
     },
+    radios: () => {
+      const r = { units: $("ra-units").value.trim(), auto_return_h: +$("ra-auto").value || 0 };
+      if (!S.hosted) r.enabled = $("ra-on").checked;
+      return { radios: r };
+    },
     push: () => {
       const p = { key_id: $("pu-kid").value.trim(), team_id: $("pu-team").value.trim(), bundle_id: $("pu-bundle").value.trim(),
                   critical: $("pu-crit").checked };
@@ -679,7 +709,7 @@
   setInterval(() => { if (!$("cap-stop").hidden) loadCaptures(); }, 5000);
 
   // ---- load ----------------------------------------------------------------------
-  function fillAll() { document.body.classList.toggle("hosted", !!S.hosted); fillUplink(); fillSerial(); fillWeb(); fillMap(); fillDisplay(); fillVoice(); fillConsole(); fillMobile(); fillPush(); fillLcd(); fillPolling(); fillAlerts(); fillData(); fillStatus(); }
+  function fillAll() { document.body.classList.toggle("hosted", !!S.hosted); fillUplink(); fillSerial(); fillWeb(); fillMap(); fillDisplay(); fillVoice(); fillConsole(); fillMobile(); fillRadios(); fillPush(); fillLcd(); fillPolling(); fillAlerts(); fillData(); fillStatus(); }
   async function refresh() {
     try { SYS = await api("/api/system"); fillStatus(); } catch (e) { /* offline briefly */ }
   }

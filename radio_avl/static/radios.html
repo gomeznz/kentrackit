@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/static/logo-mark.svg">
+<meta name="theme-color" content="#0b1b33">
+<title>Radio sign-out</title>
+<link rel="stylesheet" href="/static/radios.css">
+</head>
+<body>
+<header class="bar">
+  <a href="/" class="back" id="back" title="Back to the map">←</a>
+  <img src="/static/logo-mark.svg" alt="" class="logo">
+  <h1>Radio sign-out <span id="site"></span></h1>
+  <span class="clock" id="clock"></span>
+</header>
+
+<main>
+  <section class="step" id="who">
+    <h2>Who are you?</h2>
+    <p class="hint">Tap your name, then the radio you're taking.</p>
+    <div class="names" id="names"></div>
+    <p class="empty" id="no-crew" hidden>Nobody on the list yet. Add people under <b>People</b> below.</p>
+  </section>
+
+  <section id="bank">
+    <h2>Radios <span class="count" id="out-count"></span></h2>
+    <div class="radios" id="radios"></div>
+    <p class="empty" id="no-radios" hidden>No radios on the board yet. They appear once heard, or choose them in Settings.</p>
+  </section>
+
+  <section id="manage" hidden>
+    <h2>People</h2>
+    <form id="add" class="row">
+      <input id="add-name" maxlength="40" placeholder="Name, e.g. Alex Gordon" autocomplete="off" required>
+      <button type="submit">Add</button>
+    </form>
+    <ul class="people" id="people"></ul>
+  </section>
+
+  <section id="history" hidden>
+    <div class="sec-head"><h2>Last 7 days</h2><a id="csv" class="link" href="/api/radios/history.csv">Download CSV</a></div>
+    <table class="log"><thead><tr><th>Radio</th><th>Person</th><th>Out</th><th>Back</th></tr></thead><tbody id="log"></tbody></table>
+  </section>
+</main>
+
+<!-- picking a radio -->
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sheet-head">
+      <h2 id="sheet-title"></h2>
+      <button type="button" class="x" id="sheet-x" aria-label="Close">✕</button>
+    </div>
+    <div id="mine" class="mine" hidden>
+      <span id="mine-text"></span>
+      <button type="button" class="ret" id="mine-ret">Return it</button>
+    </div>
+    <p class="hint" id="sheet-hint">Tap the radio you're taking.</p>
+    <div class="radios pick" id="pick"></div>
+  </div>
+</div>
+
+<div class="done" id="done" hidden role="status"><b id="done-big"></b><span id="done-small"></span></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="/static/radios.js"></script>
+</body>
+</html>

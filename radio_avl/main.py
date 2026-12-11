@@ -28,13 +28,14 @@ from .recorder import Recorder
 from .voice import VoiceRecorder
 from .store import Store
 from .push import Apns, PushService
+from .radios import Radios
 from .uplink import Uplink
 from .web import Broker, TileCache, serve, rebind
 
 log = logging.getLogger("radio-avl")
 
 class App:
-    VERSION = "0.11"
+    VERSION = "0.12"
 
     def __init__(self, cfg, config_path=None, mode="serial", hub=None, slug=None, tiles=None, app_store=None, apns=None):
         self.cfg = cfg
@@ -60,6 +61,7 @@ class App:
         self.uplink = None if self.hosted else Uplink(self)
         self.apns = apns or Apns(lambda: self.cfg["push"])     # hosted: one Apple key for every company
         self.push = PushService(self, self.apns)
+        self.radios = Radios(self)
         self.channel.load_last_voice()
         self.ser = None
         self.ser_lock = threading.Lock()
@@ -82,11 +84,12 @@ class App:
                       "serial_port": None}
 
     # ---- settings -----------------------------------------------------
-    def update_settings(self, patch):
-        """Validate, save and apply a settings change. Returns (cfg, notes)."""
+    def update_settings(self, patch, by_service=False):
+        """Validate, save and apply a settings change. Returns (cfg, notes). by_service: the hosted
+        service itself (ASI on /hub) changing what a company's own administrators can't."""
         with self.cfg_lock:
             old = self.cfg
-            new = config_mod.apply_patch(old, patch, hosted=self.hosted)
+            new = config_mod.apply_patch(old, patch, hosted=self.hosted and not by_service)
             notes = []
             new_server = None
             if new["web"]["port"] != old["web"]["port"]:
@@ -356,6 +359,7 @@ class App:
             try:
                 self.alerts.check_overdue()
                 self.channel.tick(self.now())
+                self.radios.tick()
                 if time.time() - last_voice_hk > 300:
                     self.voice.housekeeping()
                     last_voice_hk = time.time()

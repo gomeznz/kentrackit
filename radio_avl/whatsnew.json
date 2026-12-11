@@ -2,6 +2,30 @@
   "_help": "Newest release first. Each user sees the releases newer than the last one they've seen, once. Add a release at the top and bump VERSION in main.py to match. An item with \"perm\" is only shown to users with that permission (e.g. settings = administrators). An item with \"only\": \"box\" or \"hosted\" is only shown on a site box or on the hosted service.",
   "releases": [
     {
+      "version": "0.12",
+      "date": "2026-12-11",
+      "title": "Radio sign-out",
+      "items": [
+        {
+          "icon": "📻",
+          "title": "Sign a radio out for your shift",
+          "text": "When radio sign-out is on, the Radios page lets people tap their name and the radio they're taking. The radio is then called by their name and number, e.g. \"Alex (0001)\", on the map, in alerts and reports, until it's returned."
+        },
+        {
+          "icon": "👥",
+          "title": "The crew list",
+          "perm": "units",
+          "text": "Add the people who carry radios on the Radios page. They don't need their own KenTrackIt sign-in."
+        },
+        {
+          "icon": "🖥️",
+          "title": "A board for the station tablet",
+          "perm": "settings",
+          "text": "Settings → Radio sign-out makes a board link that opens only the sign-out board, and can return radios automatically at the end of a shift."
+        }
+      ]
+    },
+    {
       "version": "0.11",
       "date": "2026-11-20",
       "title": "The hosted service",
