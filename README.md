@@ -211,6 +211,9 @@ else has hands it over. Every sign-out is kept (Radios page, last 7 days, with a
   sign-out* under the company's **Manage** on `/hub`.
 - **The crew list** is on the Radios page (administrators and dispatchers). The people don't need
   KenTrackIt logins.
+- **Status tags:** administrators and dispatchers can set a radio to *Out of service* (or any tag you
+  define, with a note such as "battery fault") from the board; a tagged radio can't be signed out
+  until it's set back to *Available*. The tags and the *Free* / *Assigned* wording are customisable.
 - **Settings → Radio sign-out:** which radios are on the board (empty = every radio heard; `1 2 3`
   means U00001–U00003), automatic return after a shift, and a **board link** for a station tablet
   that opens only the sign-out board without signing in.

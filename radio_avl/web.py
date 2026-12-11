@@ -773,6 +773,16 @@ def make_handler(app):
                 except (RadioError, ValueError) as e:
                     return self._json({"error": str(e)}, 400)
                 return self._json(dict(r, ok=True))
+            if p == "/api/radios/status":
+                if not self._need("units"):
+                    return
+                from .radios import RadioError
+                try:
+                    r = app.radios.set_status(str(body.get("unit", "")), body.get("tag"), body.get("note"),
+                                              self.user["display_name"] or self.user["username"])
+                except RadioError as e:
+                    return self._json({"error": str(e)}, 400)
+                return self._json(dict(r, ok=True))
             if p == "/api/radios/crew" or CREW_RE.match(p):
                 if not self._need("units"):
                     return

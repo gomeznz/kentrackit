@@ -35,6 +35,14 @@ CREATE TABLE IF NOT EXISTS radio_signouts (
     out_by TEXT,
     in_by TEXT
 );
+-- a radio an administrator has taken off the board for now (out of service, in repair...)
+CREATE TABLE IF NOT EXISTS radio_status (
+    unit_id TEXT PRIMARY KEY,
+    tag TEXT NOT NULL,
+    note TEXT DEFAULT '',
+    t REAL,
+    set_by TEXT
+);
 CREATE INDEX IF NOT EXISTS radio_signouts_open ON radio_signouts (unit_id, in_t);
 CREATE INDEX IF NOT EXISTS radio_signouts_time ON radio_signouts (out_t);
 """
@@ -127,9 +135,36 @@ class Radios:
             r = self.db.execute("SELECT * FROM radio_signouts WHERE in_t IS NULL AND crew_id=?", (crew_id,)).fetchone()
         return dict(r) if r else None
 
+    def statuses(self):
+        with self.lock:
+            return {r["unit_id"]: dict(r) for r in self.db.execute("SELECT * FROM radio_status")}
+
+    def set_status(self, unit_id, tag, note, by):
+        """Tag a radio as unavailable ("Out of service", with a note), or clear it with an empty
+        tag. A tagged radio can't be signed out; one that's out is returned first."""
+        ids, _ = self.bank()
+        if unit_id not in ids:
+            raise RadioError("That radio isn't on the board")
+        tag = " ".join(str(tag or "").split())[:24]
+        note = " ".join(str(note or "").split())[:80]
+        if tag and unit_id in self.open_signouts():
+            self.sign_in(unit_id, by, publish=False)
+        with self.lock, self.db:
+            if tag:
+                self.db.execute("INSERT INTO radio_status (unit_id, tag, note, t, set_by) VALUES (?,?,?,?,?) "
+                                "ON CONFLICT(unit_id) DO UPDATE SET tag=excluded.tag, note=excluded.note, "
+                                "t=excluded.t, set_by=excluded.set_by", (unit_id, tag, note, self.app.now(), by))
+            else:
+                self.db.execute("DELETE FROM radio_status WHERE unit_id=?", (unit_id,))
+        self.app.store.add_event("radios", f"{short_id(unit_id)} ({unit_id}) marked " +
+                                 (f"{tag}" + (f": {note}" if note else "") if tag else "available") + f" [{by}]")
+        self._publish()
+        return {"unit": unit_id, "tag": tag, "note": note}
+
     def board(self):
         ids, units = self.bank()
         out = self.open_signouts()
+        tagged = self.statuses()
         now = self.app.now()
         radios = []
         for uid in ids:
@@ -139,9 +174,12 @@ class Radios:
                 "unit": uid, "short": short_id(uid),
                 "name": (s["base_alias"] if s else u.get("alias")) or "",
                 "holder": {"crew_id": s["crew_id"], "name": s["name"], "since": s["out_t"]} if s else None,
+                "status": ({"tag": tagged[uid]["tag"], "note": tagged[uid]["note"], "since": tagged[uid]["t"]}
+                           if uid in tagged else None),
                 "last_seen": u.get("last_seen"),
             })
         return {"enabled": self.enabled(), "radios": radios, "crew": self.crew(), "now": now,
+                "labels": self.cfg["labels"], "tags": self.cfg["tags"],
                 "auto_return_h": self.cfg["auto_return_h"], "title": self.app.cfg["web"]["title"]}
 
     # ---- signing out and in ----------------------------------------------------------------------
@@ -160,6 +198,9 @@ class Radios:
         ids, units = self.bank()
         if unit_id not in ids:
             raise RadioError("That radio isn't on the board")
+        st = self.statuses().get(unit_id)
+        if st:
+            raise RadioError(f"{short_id(unit_id)} can't be taken: {st['tag']}" + (f" ({st['note']})" if st["note"] else ""))
         with self.lock:
             c = self.db.execute("SELECT id, name FROM crew WHERE id=? AND active=1", (crew_id,)).fetchone()
         if not c:

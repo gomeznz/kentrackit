@@ -31,7 +31,7 @@
 
   setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString("en-NZ", { hour: "2-digit", minute: "2-digit", hour12: false }); }, 1000);
 
-  let B = null, picking = null, busy = false;
+  let B = null, picking = null, busy = false, editing = false;
 
   async function load() {
     try { B = await api("/api/radios"); } catch (e) { if (key) { $("names").replaceChildren(el("p", "empty", e.message)); } return; }
@@ -59,7 +59,8 @@
     const box = $("radios"); box.replaceChildren();
     $("no-radios").hidden = B.radios.length > 0;
     const out = B.radios.filter((r) => r.holder).length;
-    $("out-count").textContent = B.radios.length ? `${out} of ${B.radios.length} out` : "";
+    const off = B.radios.filter((r) => r.status).length;
+    $("out-count").textContent = B.radios.length ? `${out} of ${B.radios.length} out` + (off ? `, ${off} unavailable` : "") : "";
     for (const r of B.radios) box.appendChild(radioTile(r, false));
     // people
     $("manage").hidden = !B.can_manage;
@@ -69,11 +70,14 @@
   }
 
   function radioTile(r, pick) {
-    const t = el(pick ? "button" : "div", "radio" + (r.holder ? " held" : ""));
+    const t = el(pick ? "button" : "div", "radio" + (r.status ? " oos" : r.holder ? " held" : ""));
     if (pick) t.type = "button";
     t.append(el("span", "num", r.short), el("span", "uid", r.unit + (r.name ? " · " + r.name : "")));
-    if (r.holder) {
-      t.append(el("span", "state", r.holder.name), el("span", "sub", `since ${when(r.holder.since)}`));
+    if (r.status) {
+      t.append(el("span", "state", r.status.tag), el("span", "sub", r.status.note || `since ${when(r.status.since)}`));
+      if (pick) t.disabled = true;
+    } else if (r.holder) {
+      t.append(el("span", "state", r.holder.name), el("span", "sub", `${B.labels.assigned} · since ${when(r.holder.since)}`));
       if (!pick) {
         const ret = el("button", "ret", "Return");
         ret.type = "button";
@@ -81,9 +85,37 @@
         t.appendChild(ret);
       }
     } else {
-      t.append(el("span", "state", "Free"), el("span", "sub", ago(r.last_seen, B.now)));
+      t.append(el("span", "state", B.labels.free), el("span", "sub", ago(r.last_seen, B.now)));
     }
+    if (!pick && B.can_manage) t.appendChild(statusPicker(r));
     return t;
+  }
+
+  // administrators and dispatchers: take a radio off the board (out of service...) or put it back
+  function statusPicker(r) {
+    const sel = el("select", "status");
+    sel.title = "Set this radio's status";
+    const cur = r.status ? r.status.tag : "";
+    const opts = ["", ...B.tags];
+    if (cur && !opts.includes(cur)) opts.push(cur);
+    for (const o of opts) { const op = el("option", null, o || "Available"); op.value = o; sel.appendChild(op); }
+    sel.value = cur;
+    sel.onfocus = () => (editing = true);
+    sel.onblur = () => (editing = false);
+    sel.onchange = async () => {
+      const tag = sel.value;
+      let note = "";
+      if (tag) {
+        if (r.holder && !confirm(`${r.short} is signed out to ${r.holder.name}. Mark it ${tag} and return it?`)) { sel.value = cur; return; }
+        note = prompt(`Note for ${r.short} (optional), e.g. "battery fault"`, r.status ? r.status.note : "");
+        if (note === null) { sel.value = cur; return; }
+      }
+      try { await post("/api/radios/status", { unit: r.unit, tag, note }); }
+      catch (e) { toast(e.message, true); }
+      editing = false;
+      load();
+    };
+    return sel;
   }
 
   // ---- picking a radio ---------------------------------------------------------------------------
@@ -119,7 +151,7 @@
 
   async function signOut(c, r) {
     if (busy) return;
-    if (r.holder && r.holder.crew_id === c.id) return;
+    if (r.status || (r.holder && r.holder.crew_id === c.id)) return;
     if (r.holder && !confirm(`${r.short} is signed out to ${r.holder.name}. Take it over?`)) return;
     busy = true;
     try {
@@ -198,5 +230,5 @@
   }
 
   load();
-  setInterval(() => { if (!busy && !document.hidden) load(); }, 5000);
+  setInterval(() => { if (!busy && !editing && !document.hidden) load(); }, 5000);
 })();

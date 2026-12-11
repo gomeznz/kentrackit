@@ -53,7 +53,8 @@ DEFAULTS = {
                 "sip_hold_s": 8, "sip_inbound": True},
     "mobile": {"tracking": True, "interval_s": 15},
     # radio sign-out board (see radios.py); on the hosted service ASI turns it on per company
-    "radios": {"enabled": False, "units": [], "auto_return_h": 0, "board_key_hash": ""},
+    "radios": {"enabled": False, "units": [], "auto_return_h": 0, "board_key_hash": "",
+               "labels": {"free": "Free", "assigned": "Assigned"}, "tags": ["Out of service"]},
     # iPhone alerts through Apple (see push.py); the key is a secret, never shown again
     "push": {"key_id": "", "team_id": "", "bundle_id": "nz.co.asiltd.kentrackit", "key": "", "critical": False},
     # this Pi as the gateway for a company on the hosted KenTrackIt service
@@ -480,6 +481,25 @@ def apply_patch(cfg, patch, hosted=False):
             if len(clean) > 200:
                 raise Invalid("Up to 200 radios on the sign-out board")
             R["units"] = clean
+        if "labels" in ra:
+            for k, what in (("free", "free"), ("assigned", "assigned")):
+                if k in (ra["labels"] or {}):
+                    v = " ".join(str(ra["labels"][k]).split())[:24]
+                    if not v:
+                        raise Invalid(f"Enter the wording for a radio that's {what}")
+                    R["labels"][k] = v
+        if "tags" in ra:
+            tags = ra["tags"]
+            if isinstance(tags, str):
+                tags = re.split(r"[,\n]+", tags)
+            clean = []
+            for t in tags or []:
+                t = " ".join(str(t).split())[:24]
+                if t and t.lower() not in [c.lower() for c in clean]:
+                    clean.append(t)
+            if len(clean) > 12:
+                raise Invalid("Up to 12 status tags")
+            R["tags"] = clean or ["Out of service"]
         if "auto_return_h" in ra:
             R["auto_return_h"] = _num(ra["auto_return_h"] or 0, 0, 72, "Automatic return", False)
         if "board_key_hash" in ra:

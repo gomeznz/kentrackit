@@ -22,6 +22,12 @@
           "title": "A board for the station tablet",
           "perm": "settings",
           "text": "Settings → Radio sign-out makes a board link that opens only the sign-out board, and can return radios automatically at the end of a shift."
+        },
+        {
+          "icon": "🏷️",
+          "title": "Radio status tags",
+          "perm": "units",
+          "text": "On the Radios page, set a radio to Out of service (or your own tags, with a note) so it can't be signed out. The tags and the Free / Assigned wording are set in Settings → Radio sign-out."
         }
       ]
     },

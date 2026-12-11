@@ -229,11 +229,12 @@
     $("ra-on").checked = R.enabled;
     $("ra-units").value = R.units.join(" ");
     $("ra-auto").value = R.auto_return_h;
+    $("ra-free").value = R.labels.free; $("ra-assigned").value = R.labels.assigned; $("ra-tags").value = R.tags.join(", ");
     $("ra-off-hosted").hidden = R.enabled;
     $("ra-link-st").textContent = R.board_link_set ? "On (anyone with the link can sign radios in and out)" : "Off";
     $("ra-link-off").hidden = !R.board_link_set;
     $("ra-link-new").textContent = R.board_link_set ? "Make a new link" : "Make a board link";
-    for (const id of ["ra-units", "ra-auto", "ra-link-new"]) $(id).disabled = S.hosted && !R.enabled;
+    for (const id of ["ra-units", "ra-auto", "ra-link-new", "ra-free", "ra-assigned", "ra-tags"]) $(id).disabled = S.hosted && !R.enabled;
   }
   $("ra-link-new").onclick = async () => {
     try {
@@ -511,7 +512,9 @@
       return { uplink: u };
     },
     radios: () => {
-      const r = { units: $("ra-units").value.trim(), auto_return_h: +$("ra-auto").value || 0 };
+      const r = { units: $("ra-units").value.trim(), auto_return_h: +$("ra-auto").value || 0,
+                  labels: { free: $("ra-free").value.trim() || "Free", assigned: $("ra-assigned").value.trim() || "Assigned" },
+                  tags: $("ra-tags").value };
       if (!S.hosted) r.enabled = $("ra-on").checked;
       return { radios: r };
     },

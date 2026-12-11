@@ -460,6 +460,14 @@
     <label>Radios on the board <input id="ra-units" placeholder="All radios heard (or list them: 1 2 3 … or U00001, U00002)">
       <span class="hint">Leave empty for every radio KenTrackIt has heard. Numbers like 1 or 0001 mean U00001.</span></label>
     <label>Return radios automatically after <span class="unit-input"><input id="ra-auto" type="number" min="0" max="72" step="0.5">hours (0 = never)</span></label>
+    <h3>Wording on the board</h3>
+    <div class="two">
+      <label>A radio nobody has <input id="ra-free" maxlength="24" placeholder="Free"></label>
+      <label>A radio someone has <input id="ra-assigned" maxlength="24" placeholder="Assigned"></label>
+    </div>
+    <label>Status tags for radios that can't be taken <input id="ra-tags" placeholder="Out of service, In repair, On charge">
+      <span class="hint">Separate with commas. Administrators and dispatchers set a radio's status on the sign-out board,
+        with an optional note; a tagged radio can't be signed out until it's set back to Available.</span></label>
     <h3>Station tablet</h3>
     <p class="help">A board link opens only the sign-out board, without signing in, for a tablet at the station.
       Making a new link stops the old one.</p>

@@ -118,6 +118,8 @@ def test_board_link_and_permissions(box):
         assert "0001,U00001,Alex" in csv
         assert adm("DELETE", "/api/radios/board-key")[0] == 200
         assert anon("GET", "/api/radios?key=" + key)[0] == 401
+        assert v("POST", "/api/radios/status", {"unit": "U00003", "tag": "Out of service"})[0] == 403
+        assert adm("POST", "/api/radios/status", {"unit": "U00003", "tag": "Out of service"})[1]["ok"]
         # renaming through the units page while it's out
         v("POST", "/api/radios/out", {"unit": "U00002", "crew_id": alex})
         assert adm("POST", "/api/units/U00002", {"alias": "Spare two"})[1]["alias"] == "Alex (0002)"
@@ -156,3 +158,25 @@ def test_hosted_switch_and_board_link():
     finally:
         hub.shutdown()
         srv.shutdown()
+
+
+def test_status_tags(box):
+    app = box
+    app.update_settings({"radios": {"labels": {"free": "In the rack"}, "tags": "Out of service, In repair,  in repair ,"}})
+    assert app.cfg["radios"]["tags"] == ["Out of service", "In repair"]
+    alex, sam = crew(app, "Alex", "Sam")
+    app.radios.sign_out("U00001", alex, "test")
+    # marking a radio that's out returns it and takes it off the board
+    app.radios.set_status("U00001", "In repair", "battery fault", "admin")
+    assert alias(app, "U00001") == "" and app.radios.holding(alex) is None
+    b = app.radios.board()
+    r1 = next(r for r in b["radios"] if r["unit"] == "U00001")
+    assert r1["status"]["tag"] == "In repair" and r1["status"]["note"] == "battery fault" and r1["holder"] is None
+    assert b["labels"] == {"free": "In the rack", "assigned": "Assigned"}
+    with pytest.raises(RadioError, match="In repair"):
+        app.radios.sign_out("U00001", sam, "test")
+    app.radios.set_status("U00001", "", "", "admin")
+    app.radios.sign_out("U00001", sam, "test")
+    assert alias(app, "U00001") == "Sam (0001)"
+    with pytest.raises(config_mod.Invalid):
+        app.update_settings({"radios": {"labels": {"free": " "}}})
