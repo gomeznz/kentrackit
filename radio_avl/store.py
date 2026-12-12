@@ -71,7 +71,8 @@ CREATE INDEX IF NOT EXISTS ix_alert_open ON alerts(ack_time);
 ALERT_COLS = "id, t, kind, severity, unit_id, geofence_id, detail, lat, lon, ack_time, ack_note"
 
 UNIT_COLS = ("id, alias, colour, notes, first_seen, last_seen, last_lat, last_lon, "
-             "last_speed_kn, last_course, last_fix_time, last_valid, reports, last_call")
+             "last_speed_kn, last_course, last_fix_time, last_valid, reports, last_call, "
+             "status_code, status_t, power")
 
 
 class Store:
@@ -86,6 +87,10 @@ class Store:
                 self.db.execute("ALTER TABLE units ADD COLUMN state TEXT DEFAULT '{}'")
             if "last_call" not in cols:       # v0.9: units heard by caller ID (some never send GPS)
                 self.db.execute("ALTER TABLE units ADD COLUMN last_call REAL")
+            if "status_code" not in cols:     # v0.13: the radio's last status, and whether it said it's on or off
+                self.db.execute("ALTER TABLE units ADD COLUMN status_code TEXT DEFAULT ''")
+                self.db.execute("ALTER TABLE units ADD COLUMN status_t REAL")
+                self.db.execute("ALTER TABLE units ADD COLUMN power TEXT DEFAULT ''")
 
     # ---- writes -------------------------------------------------------
     def add_position(self, p, rx_time):
@@ -119,6 +124,15 @@ class Store:
                 if val is not None:
                     self.db.execute(f"UPDATE units SET {col}=? WHERE id=?",
                                     (str(val)[:200], unit_id))
+        return self.unit(unit_id)
+
+    def set_radio_status(self, unit_id, code=None, t=None, power=None):
+        """The radio's last status code, and power: "on" / "off" / "" (not known)."""
+        with self.lock, self.db:
+            if code is not None:
+                self.db.execute("UPDATE units SET status_code=?, status_t=? WHERE id=?", (code, t, unit_id))
+            if power is not None:
+                self.db.execute("UPDATE units SET power=? WHERE id=?", (power, unit_id))
         return self.unit(unit_id)
 
     def touch_call(self, unit_id, t):

@@ -557,6 +557,7 @@ def make_handler(app):
                     "now": app.now(),
                     "user": app.auth.public(self.user),
                     "radios": app.radios.enabled(),
+                    "statuses": {s["code"]: s for s in cfg["statuses"]["codes"]},
                 })
             if p == "/api/units":
                 zones = app.alerts.unit_fences()

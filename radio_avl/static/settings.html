@@ -449,6 +449,18 @@
     </div>
   </form>
 
+  <!-- what the radios' status numbers mean -->
+  <form class="card" data-section="statuses" id="statuses-card">
+    <h2>Status messages</h2>
+    <p class="help">Name the status numbers your radios send, so the map and the activity log show "On scene" rather
+      than "status 203". A status can also mean the radio was <b>switched on</b> or <b>switched off</b>: program the
+      radios to send a status at power-on and power-off, and list those two numbers here. A radio that said it was off
+      shows as on again as soon as anything is heard from it. The emergency and reset statuses are under Alerts.</p>
+    <table class="units"><thead><tr><th>Status number</th><th>Name</th><th>Means</th><th></th></tr></thead>
+      <tbody id="st-rows"></tbody></table>
+    <div class="actions"><button type="button" id="st-add">Add a status</button><button type="submit">Save</button></div>
+  </form>
+
   <!-- radio sign-out board -->
   <form class="card" data-section="radios" id="radios-card">
     <h2>Radio sign-out</h2>

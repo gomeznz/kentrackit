@@ -176,7 +176,7 @@ class Radios:
                 "holder": {"crew_id": s["crew_id"], "name": s["name"], "since": s["out_t"]} if s else None,
                 "status": ({"tag": tagged[uid]["tag"], "note": tagged[uid]["note"], "since": tagged[uid]["t"]}
                            if uid in tagged else None),
-                "last_seen": u.get("last_seen"),
+                "last_seen": u.get("last_seen"), "power": u.get("power") or "",
             })
         return {"enabled": self.enabled(), "radios": radios, "crew": self.crew(), "now": now,
                 "labels": self.cfg["labels"], "tags": self.cfg["tags"],

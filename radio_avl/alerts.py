@@ -87,8 +87,7 @@ class AlertEngine:
                     # the dispatcher still acknowledges the emergency; this just says the radio was reset
                     self.raise_alert("reset", f"{name} reset the emergency at the radio", unit_id, t,
                                      u and u["last_lat"], u and u["last_lon"])
-        else:
-            self.app.store.add_event("status", f"status {code}", unit_id, t)
+        # other codes: main.note_status names them and keeps the unit's current status
 
     # ---- triggers ----------------------------------------------------------
     def on_position(self, d, unit_row, t):

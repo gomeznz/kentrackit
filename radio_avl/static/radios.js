@@ -85,7 +85,8 @@
         t.appendChild(ret);
       }
     } else {
-      t.append(el("span", "state", B.labels.free), el("span", "sub", ago(r.last_seen, B.now)));
+      t.append(el("span", "state", B.labels.free),
+               el("span", "sub", r.power === "off" ? "switched off" : r.power === "on" ? "switched on" : ago(r.last_seen, B.now)));
     }
     if (!pick && B.can_manage) t.appendChild(statusPicker(r));
     return t;

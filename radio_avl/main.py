@@ -187,6 +187,7 @@ class App:
         self.stats["positions"] += 1
         zones = self.alerts.on_position(d, unit, rx_time)
         if radio:
+            unit = self.note_status(d["unit"], d.get("status") or None, rx_time) or unit
             self.channel.on_position(d["unit"], rx_time)
             self.poller.on_position(d["unit"], rx_time)
         if d["valid"] and radio:
@@ -198,6 +199,40 @@ class App:
             "speed_kn": d["speed_kn"], "course": d["course"]})
         log.info("unit %s %s %.5f,%.5f", d["unit"], "fix" if d["valid"] else "NO FIX",
                  d["lat"] or 0, d["lon"] or 0)
+
+    # ---- status codes ------------------------------------------------------
+    def status_entry(self, code):
+        return next((s for s in self.cfg["statuses"]["codes"] if s["code"] == str(code)), None)
+
+    def status_text(self, code):
+        e = self.status_entry(code)
+        return f"{code} ({e['label']})" if e and e["label"] else str(code)
+
+    def note_status(self, unit_id, code, t, message=False):
+        """Keep the unit's current status. message: a status message the radio sent (those can say
+        "switched on" / "switched off"), as opposed to the status riding on a position report.
+        Anything heard from a radio that said it was off means it's on again. -> the unit if changed."""
+        u = self.store.unit(unit_id)
+        if not u:
+            return None
+        e = self.status_entry(code) if code else None
+        power = None
+        if message and e and e["means"] in ("on", "off"):
+            power = e["means"]
+        elif u["power"] == "off":
+            power = ""
+        new_code = code if code and code != u["status_code"] else None
+        if power == u["power"]:
+            power = None
+        if new_code is None and power is None:
+            return None
+        u = self.store.set_radio_status(unit_id, new_code, t, power)
+        if new_code and not message:
+            self.store.add_event("status", f"status {self.status_text(code)}", unit_id, t)
+        if not message:
+            return u            # the position event that follows carries the unit
+        self.broker.publish("unit", u)
+        return u
 
     def _handle_other(self, d, rx_time):
         kind = d["kind"]
@@ -221,6 +256,9 @@ class App:
         elif kind == "caller":
             if d["unit"]:
                 self.channel.on_caller(d["unit"], rx_time, active=d["active"], other=d["other"])
+                u = self.note_status(d["unit"], None, rx_time)       # a call from a radio that was "off"
+                if u:
+                    self.broker.publish("unit", u)
         elif kind == "caller_name":
             if d["unit"]:
                 self.channel.on_caller(d["unit"], rx_time, name=d["name"])
@@ -228,8 +266,9 @@ class App:
             if d["unit"]:
                 u = self.store.touch_call(d["unit"], rx_time)
                 self.broker.publish("unit", u)
-                self.store.add_event("status", f"status {d['code']} to {d['to'] or '?'}", d["unit"], rx_time)
+                self.store.add_event("status", f"status {self.status_text(d['code'])} to {d['to'] or '?'}", d["unit"], rx_time)
                 self.alerts.on_status(d["unit"], d["code"], rx_time, f"status {d['code']}")
+                self.note_status(d["unit"], d["code"], rx_time, message=True)
         elif kind == "status":
             self.broker.publish("status", {"flags": d["flags"]}, sticky=True)
         elif kind in ("sentence", "unknown"):

@@ -227,7 +227,10 @@
       const parts = [];
       if (u.alias) parts.push("ID " + u.id);
       if (/^PH\d{4}$/.test(u.id)) parts.push("phone");
-      parts.push(callOnly(u) ? "no GPS · calls only" : u.last_valid ? speed(u.last_speed_kn) : "no GPS fix");
+      if (u.power === "off") parts.push("switched off");
+      else parts.push(callOnly(u) ? "no GPS · calls only" : u.last_valid ? speed(u.last_speed_kn) : "no GPS fix");
+      const stt = cfg.statuses && cfg.statuses[u.status_code];
+      if (stt && !stt.means) parts.push(stt.label);
       const zn = zoneNames(e.zones); if (zn.length) parts.push(zn.join(", "));
       mid.append(el("div", "name", label(u)), el("div", "sub", parts.join(" · ")));
       const heard = Math.max(u.last_seen || 0, u.last_call || 0) || null;

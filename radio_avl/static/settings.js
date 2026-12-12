@@ -223,6 +223,29 @@
       $("mo-rm").hidden = !i.available; $("mo-dl").hidden = !i.available;
     } catch (e) { $("mo-apk").textContent = e.message; }
   }
+  // ---- status messages -----------------------------------------------------------------------
+  function statusRow(s) {
+    const tr = document.createElement("tr");
+    const mk = (cls, val, ph, max) => { const i = document.createElement("input"); i.className = cls; i.value = val || ""; i.placeholder = ph; i.maxLength = max; return i; };
+    const code = mk("st-code", s.code, "201", 4); code.inputMode = "numeric"; code.style.width = "7em";
+    const label = mk("st-label", s.label, "e.g. On scene", 24);
+    const means = document.createElement("select"); means.className = "st-means";
+    for (const [v, t] of [["", "Just a name"], ["on", "Radio switched on"], ["off", "Radio switched off"]]) {
+      const o = document.createElement("option"); o.value = v; o.textContent = t; means.appendChild(o);
+    }
+    means.value = s.means || "";
+    const rm = document.createElement("button"); rm.type = "button"; rm.className = "link"; rm.textContent = "remove";
+    rm.onclick = () => tr.remove();
+    for (const n of [code, label, means, rm]) { const td = document.createElement("td"); td.appendChild(n); tr.appendChild(td); }
+    return tr;
+  }
+  function fillStatuses() {
+    const tb = $("st-rows"); tb.replaceChildren();
+    for (const s of S.statuses.codes) tb.appendChild(statusRow(s));
+    if (!S.statuses.codes.length) tb.appendChild(statusRow({}));
+  }
+  $("st-add").onclick = () => $("st-rows").appendChild(statusRow({}));
+
   // ---- radio sign-out ------------------------------------------------------------------------
   function fillRadios() {
     const R = S.radios;
@@ -511,6 +534,9 @@
       if ($("up-key").value.trim()) u.token = $("up-key").value.trim();
       return { uplink: u };
     },
+    statuses: () => ({ statuses: { codes: [...$("st-rows").children].map((tr) => ({
+      code: tr.querySelector(".st-code").value.trim(), label: tr.querySelector(".st-label").value.trim(),
+      means: tr.querySelector(".st-means").value })) } }),
     radios: () => {
       const r = { units: $("ra-units").value.trim(), auto_return_h: +$("ra-auto").value || 0,
                   labels: { free: $("ra-free").value.trim() || "Free", assigned: $("ra-assigned").value.trim() || "Assigned" },
@@ -556,6 +582,7 @@
         }
         if (section === "map") setTimeout(() => location.reload(), 800);
         if (section === "push") fillPush();
+        if (section === "statuses") fillStatuses();
         if (section === "console") { loadConsole(); setTimeout(loadConsole, 1200); }
         fillAll();
       } catch (e) {
@@ -712,7 +739,7 @@
   setInterval(() => { if (!$("cap-stop").hidden) loadCaptures(); }, 5000);
 
   // ---- load ----------------------------------------------------------------------
-  function fillAll() { document.body.classList.toggle("hosted", !!S.hosted); fillUplink(); fillSerial(); fillWeb(); fillMap(); fillDisplay(); fillVoice(); fillConsole(); fillMobile(); fillRadios(); fillPush(); fillLcd(); fillPolling(); fillAlerts(); fillData(); fillStatus(); }
+  function fillAll() { document.body.classList.toggle("hosted", !!S.hosted); fillUplink(); fillSerial(); fillWeb(); fillMap(); fillDisplay(); fillVoice(); fillConsole(); fillMobile(); fillStatuses(); fillRadios(); fillPush(); fillLcd(); fillPolling(); fillAlerts(); fillData(); fillStatus(); }
   async function refresh() {
     try { SYS = await api("/api/system"); fillStatus(); } catch (e) { /* offline briefly */ }
   }

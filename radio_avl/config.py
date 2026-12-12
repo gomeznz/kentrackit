@@ -52,6 +52,8 @@ DEFAULTS = {
                 "sip_auth_user": "", "sip_auth_password": "", "sip_register": False, "sip_codec": "PCMU",
                 "sip_hold_s": 8, "sip_inbound": True},
     "mobile": {"tracking": True, "interval_s": 15},
+    # what the radios' status numbers mean; "means" on/off marks a radio switched on or off
+    "statuses": {"codes": []},
     # radio sign-out board (see radios.py); on the hosted service ASI turns it on per company
     "radios": {"enabled": False, "units": [], "auto_return_h": 0, "board_key_hash": "",
                "labels": {"free": "Free", "assigned": "Assigned"}, "tags": ["Out of service"]},
@@ -457,6 +459,34 @@ def apply_patch(cfg, patch, hosted=False):
             new["mobile"]["tracking"] = bool(mo["tracking"])
         if "interval_s" in mo:
             new["mobile"]["interval_s"] = _num(mo["interval_s"], 5, 600, "Phone report interval", True)
+
+    stt = patch.get("statuses")
+    if stt is not None and "codes" in stt:
+        clean, seen = [], set()
+        for row in stt["codes"] or []:
+            code = str(row.get("code", "")).strip()
+            label = " ".join(str(row.get("label", "")).split())[:24]
+            means = str(row.get("means", "") or "")
+            if not code and not label:
+                continue
+            if not re.fullmatch(r"\d{1,4}", code):
+                raise Invalid("Status codes are numbers, e.g. 201")
+            if code in seen:
+                raise Invalid(f"Status {code} is listed twice")
+            if means not in ("", "on", "off"):
+                raise Invalid("A status can mean: nothing special, switched on, or switched off")
+            if not label:
+                label = {"on": "Switched on", "off": "Switched off"}.get(means, "")
+            if not label:
+                raise Invalid(f"Give status {code} a name")
+            seen.add(code)
+            clean.append({"code": code, "label": label, "means": means})
+        if len(clean) > 60:
+            raise Invalid("Up to 60 status codes")
+        for k in ("emergency_status", "normal_status"):
+            if new["alerts"][k] in seen:
+                raise Invalid(f"Status {new['alerts'][k]} is already the {k.split('_')[0]} status (under Alerts)")
+        new["statuses"]["codes"] = clean
 
     ra = patch.get("radios")
     if ra is not None:
