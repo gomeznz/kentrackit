@@ -40,9 +40,10 @@ def test_power_on_off_and_names(app):
     events = [e["detail"] for e in app.store.events(20) if e["kind"] == "status"]
     assert "status 201 (On scene)" in events and any("211 (Radio off)" in e for e in events)
     # the same status on the next report isn't logged again
-    n = len(app.store.events(50))
+    count = lambda: len([e for e in app.store.events(100) if e["kind"] == "status"])
+    n = count()
     app.handle(frame("U00005", "4624.1000", 4, "201")[1:-1], t + 180)
-    assert len([e for e in app.store.events(50) if e["kind"] == "status"]) == len([e for e in app.store.events(50)[-n:] if e["kind"] == "status"])
+    assert count() == n
     assert app.cfg["statuses"]["codes"][1]["label"] == "Switched on"
 
 

@@ -35,7 +35,7 @@ from .web import Broker, TileCache, serve, rebind
 log = logging.getLogger("radio-avl")
 
 class App:
-    VERSION = "0.12"
+    VERSION = "0.13"
 
     def __init__(self, cfg, config_path=None, mode="serial", hub=None, slug=None, tiles=None, app_store=None, apns=None):
         self.cfg = cfg

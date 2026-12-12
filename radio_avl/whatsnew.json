@@ -2,6 +2,29 @@
   "_help": "Newest release first. Each user sees the releases newer than the last one they've seen, once. Add a release at the top and bump VERSION in main.py to match. An item with \"perm\" is only shown to users with that permission (e.g. settings = administrators). An item with \"only\": \"box\" or \"hosted\" is only shown on a site box or on the hosted service.",
   "releases": [
     {
+      "version": "0.13",
+      "date": "2026-12-12",
+      "title": "Status messages",
+      "items": [
+        {
+          "icon": "🏷️",
+          "title": "Named statuses",
+          "text": "Status numbers from the radios can have names, so the map and the activity log show \"On scene\" instead of a number."
+        },
+        {
+          "icon": "🔌",
+          "title": "Radios switched on and off",
+          "text": "Radios programmed to send a status at power-on and power-off show as switched on or off, on the map's unit list and on the radio sign-out board, without needing a GPS fix."
+        },
+        {
+          "icon": "⚙️",
+          "title": "Setting them up",
+          "perm": "settings",
+          "text": "Settings → Status messages: list each status number, its name, and whether it means the radio was switched on or off."
+        }
+      ]
+    },
+    {
       "version": "0.12",
       "date": "2026-12-11",
       "title": "Radio sign-out",

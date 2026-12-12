@@ -199,6 +199,15 @@ sudo -u radio-avl python3 -m radio_avl --config /etc/radio-avl/config.json --res
 If sign-in then says "Too many failed attempts", `sudo systemctl restart radio-avl` clears the lock.
 The hosted service has the same command; see [docs/hosted.md](docs/hosted.md).
 
+## Status messages
+
+**Settings → Status messages** names the status numbers the radios send, so the unit list and the
+activity log show "On scene" rather than "status 203". A status can also mean the radio was
+**switched on** or **switched off**: program the radios to send a status at power-on and power-off and
+list those two numbers. The unit list and the sign-out board then show the radio as switched on or
+off, with no GPS fix needed. Anything heard from a radio that said it was off (a call, a position)
+clears "off". The emergency and reset statuses stay under Alerts.
+
 ## Radio sign-out
 
 For a bank of shared radios (e.g. 10 portables at a fire station). On the **Radios** page people tap
