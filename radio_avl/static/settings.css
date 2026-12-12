@@ -81,3 +81,9 @@ body.hosted .box-only { display: none !important; }
 body:not(.hosted) .hosted-only { display: none !important; }
 table.bill-lines td.n, table.bill-lines th.n { text-align: right; font-variant-numeric: tabular-nums; }
 table.bill-lines tr.sum td { font-weight: 650; }
+/* two-factor sign-in */
+.qr { background: #fff; display: inline-block; padding: 4px; border-radius: 8px; margin: 6px 0; line-height: 0; }
+.backup-codes { font: 15px/1.7 var(--mono); columns: 2; max-width: 300px; background: var(--bg); border: 1px solid var(--line);
+                border-radius: 8px; padding: 10px 14px; user-select: all; }
+.code-input { font: 20px var(--mono); letter-spacing: .2em; width: 9em; }
+p.err { color: var(--busy); }

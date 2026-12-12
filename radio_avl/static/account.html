@@ -52,6 +52,11 @@
     <p class="help">Open the downloaded file to install it. Android may ask you to allow installs from your browser first.</p>
   </section>
 
+  <section class="card" id="twofa-card">
+    <h2>Two-factor sign-in</h2>
+    <div id="twofa"></div>
+  </section>
+
   <form class="card" id="pw">
     <h2>Change password</h2>
     <label>Current password <input type="password" id="pw-cur" autocomplete="current-password" required></label>
@@ -65,8 +70,17 @@
 </div>
 <script src="/static/common.js"></script>
 <script src="/static/whatsnew.js"></script>
+<script src="/static/qrcode.js"></script>
+<script src="/static/twofa.js"></script>
 <script>
 document.getElementById("whats-new").onclick = () => KTWhatsNew.show();
+KT2FA.mount(document.getElementById("twofa"), "/api/2fa", () => {});
+fetch("/api/2fa").then((r) => r.json()).then((st) => {
+  if (!st.must) return;      // required and not set up yet: bring the card to the top
+  const card = document.getElementById("twofa-card");
+  card.parentNode.insertBefore(card, card.parentNode.querySelector("section.card"));
+  card.scrollIntoView();
+}).catch(() => {});
 if (window.KTAndroid) {
   const A = window.KTAndroid;
   document.getElementById("phone-app").hidden = false;

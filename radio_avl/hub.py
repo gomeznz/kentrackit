@@ -38,7 +38,7 @@ from . import push as push_mod
 from .push import Apns
 from . import config as config_mod
 from .appdist import AppStore
-from .auth import Auth, AuthError, SUPPORT_USER, _h
+from .auth import Auth, AuthError, TwoFactorNeeded, SUPPORT_USER, _h
 from .store import Store
 from .web import TileCache, make_handler, _Server, _SafeCSV, BOARD_PATHS
 
@@ -1080,7 +1080,10 @@ def make_hub_handler(hub):
             if method == "POST" and api == "/login":
                 try:
                     token, u = hub.auth.login(body.get("username", ""), body.get("password", ""), False,
-                                              self._client_ip(), self.headers.get("User-Agent", ""))
+                                              self._client_ip(), self.headers.get("User-Agent", ""), body.get("code"))
+                except TwoFactorNeeded as e:
+                    time.sleep(0.5)
+                    return self._json({"error": str(e), "two_factor": True}, 401)
                 except AuthError as e:
                     time.sleep(0.5)
                     return self._json({"error": str(e)}, 401)
@@ -1155,6 +1158,26 @@ def make_hub_handler(hub):
                     return self._send(200, b'{"ok": true, "url": "/"}', "application/json",
                                       {"Set-Cookie": self._cookie(token, SUPPORT_SESSION_S)})
                 return self._json(hub.update_company(slug, body, who))
+            if api == "/2fa" and method == "GET":
+                return self._json(hub.auth.twofa_status(self.hub_user))
+            if api.startswith("/2fa/") and method == "POST":
+                if api == "/2fa/start":
+                    return self._json(hub.auth.twofa_start(self.hub_user, body.get("password", "")))
+                if api == "/2fa/confirm":
+                    return self._json({"ok": True, "backup_codes": hub.auth.twofa_confirm(self.hub_user, body.get("code", ""))})
+                if api == "/2fa/off":
+                    hub.auth.twofa_off(self.hub_user, body.get("password", ""))
+                    return self._json({"ok": True})
+                if api == "/2fa/backup-codes":
+                    return self._json({"ok": True, "backup_codes": hub.auth.twofa_new_backup_codes(self.hub_user, body.get("password", ""))})
+            mr = re.match(r"^/admins/(\d{1,9})/2fa-reset$", api)
+            if mr and method == "POST":
+                t = hub.auth.user(int(mr.group(1)))
+                if not t:
+                    raise HubError("No such administrator")
+                hub.auth.twofa_reset(t["id"])
+                hub.audit(who, f"reset two-factor sign-in for ASI administrator {t['username']}")
+                return self._json({"ok": True})
             if method == "GET" and api == "/admins":
                 return self._json({"admins": [hub.auth.public(u) for u in hub.auth.users()]})
             if method == "POST" and api == "/admins":

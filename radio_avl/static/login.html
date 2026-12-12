@@ -20,6 +20,8 @@
   <form id="f">
     <label>Username <input id="u" autocomplete="username" required autofocus></label>
     <label>Password <input id="p" type="password" autocomplete="current-password" required></label>
+    <label id="c-wrap" hidden>Code from your authenticator app
+      <input id="c" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="123456 (or a backup code)"></label>
     <label class="check"><input type="checkbox" id="r"> Keep me signed in for 30 days</label>
     <div id="err" class="err" role="alert" hidden></div>
     <button type="submit" class="primary">Sign in</button>
@@ -43,13 +45,22 @@ KTWallpaper(document.getElementById("wall")).morseKey(document.querySelector(".b
     const btn = $("f").querySelector("button"); btn.disabled = true; $("err").hidden = true;
     try {
       const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: $("u").value, password: $("p").value, remember: $("r").checked }) });
+        body: JSON.stringify({ username: $("u").value, password: $("p").value, remember: $("r").checked,
+                               code: $("c").value.trim() || undefined }) });
       const j = await r.json().catch(() => ({}));
+      if (!r.ok && j.two_factor) {
+        // the password was right: ask for the authenticator code and send it all again
+        const first = $("c-wrap").hidden;
+        $("c-wrap").hidden = false; $("c").value = ""; $("c").focus();
+        if (!first) { $("err").textContent = j.error; $("err").hidden = false; }
+        return;
+      }
       if (!r.ok) throw new Error(j.error || "Sign-in failed");
       const next = new URLSearchParams(location.search).get("next") || "/";
       location.href = next.startsWith("/") && !next.startsWith("//") ? next : "/";
     } catch (e) {
       $("err").textContent = e.message; $("err").hidden = false; $("p").value = ""; $("p").focus();
+      $("c-wrap").hidden = true; $("c").value = "";
     } finally { btn.disabled = false; }
   };
 })();

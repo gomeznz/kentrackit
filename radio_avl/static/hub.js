@@ -34,9 +34,19 @@
       try {
         const body = { username: $("f-user").value.trim(), password: $("f-pass").value };
         if (setup) await post("/setup", Object.assign({ display_name: $("f-name").value.trim() }, body));
-        await post("/login", body);
+        if ($("f-code").value.trim()) body.code = $("f-code").value.trim();
+        const r = await fetch("/hub/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok && j.two_factor) {
+          const first = $("f-code-wrap").hidden;
+          $("f-code-wrap").hidden = false; $("f-code").value = ""; $("f-code").focus(); $("f-btn").disabled = false;
+          if (!first) { $("f-err").textContent = j.error; $("f-err").hidden = false; }
+          return;
+        }
+        if (!r.ok) throw new Error(j.error || "Sign-in failed");
         location.reload();
-      } catch (e) { $("f-err").textContent = e.message; $("f-err").hidden = false; $("f-btn").disabled = false; }
+      } catch (e) { $("f-err").textContent = e.message; $("f-err").hidden = false; $("f-btn").disabled = false;
+                    $("f-code-wrap").hidden = true; $("f-code").value = ""; }
     };
     return;
   }
@@ -465,12 +475,19 @@
     for (const u of admins) {
       const tr = el("tr", u.enabled ? "" : "off");
       const nm = el("td"); nm.append(el("div", "uname", u.display_name || u.username), el("div", "usub", u.username + (u.id === STATE.user.id ? " · you" : "")));
-      const last = el("td", null, u.last_login ? "Signed in " + ago(u.last_login) : "Never signed in");
+      const last = el("td", null, (u.last_login ? "Signed in " + ago(u.last_login) : "Never signed in") + (u.two_factor ? " · two-factor on" : ""));
       const act = el("td", "act");
       const e = el("button", null, "Edit");
       e.onclick = () => { editingAdmin = u; $("ad-form").hidden = false; $("ad-name").value = u.display_name; $("ad-user").value = u.username;
                           $("ad-pass").value = ""; $("ad-pass").placeholder = "leave blank to keep"; $("ad-pass").required = false; };
       act.appendChild(e);
+      if (u.id !== STATE.user.id && u.two_factor) {
+        const r2 = el("button", null, "Reset two-factor");
+        r2.title = "For a lost phone: they sign in with just their password and can set it up again";
+        r2.onclick = async () => { if (!confirm(`Reset two-factor sign-in for ${u.username}?`)) return;
+          try { await post(`/admins/${u.id}/2fa-reset`); loadAdmins(); loadActivity(); } catch (err) { toast(err.message, true); } };
+        act.append(" ", r2);
+      }
       if (u.id !== STATE.user.id) {
         const d = el("button", "danger", "Remove");
         d.onclick = async () => { if (!confirm(`Remove ${u.username}?`)) return;
@@ -499,6 +516,7 @@
     }
   }
 
+  KT2FA.mount($("twofa"), "/hub/api/2fa", () => loadAdmins());
   loadCompanies(); loadBilling().catch((e) => toast(e.message, true)); loadApk(); loadSettings(); loadAdmins(); loadActivity();
   setInterval(() => { if (!open && $("co-add").hidden) loadCompanies().catch(() => {}); }, 10000);
 })();

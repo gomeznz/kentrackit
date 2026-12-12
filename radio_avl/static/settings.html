@@ -208,6 +208,15 @@
     <p class="help"><b>Administrator</b>: everything. <b>Dispatcher</b>: map, acknowledge alerts, edit
       zones, name units, reports and exports. <b>Viewer</b>: map and reports only (good for a wall display).
       Any user can be limited to certain units; they then only see those units everywhere.</p>
+    <label>Two-factor sign-in
+      <select id="sec-2fa">
+        <option value="optional">Optional: each person decides, in My account</option>
+        <option value="admins">Required for administrators</option>
+        <option value="all">Required for everyone</option>
+      </select>
+      <span class="hint">A 6-digit code from an authenticator app as well as the password. When it's required, people
+        set it up the next time they open KenTrackIt, before anything else. Station tablet and wall display links
+        aren't affected.</span></label>
     <table class="units users">
       <thead><tr><th>Name</th><th>Role</th><th>Units</th><th>Last sign-in</th><th></th></tr></thead>
       <tbody id="user-rows"></tbody>

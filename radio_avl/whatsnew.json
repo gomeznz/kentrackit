@@ -2,6 +2,24 @@
   "_help": "Newest release first. Each user sees the releases newer than the last one they've seen, once. Add a release at the top and bump VERSION in main.py to match. An item with \"perm\" is only shown to users with that permission (e.g. settings = administrators). An item with \"only\": \"box\" or \"hosted\" is only shown on a site box or on the hosted service.",
   "releases": [
     {
+      "version": "0.14",
+      "date": "2026-12-12",
+      "title": "Two-factor sign-in",
+      "items": [
+        {
+          "icon": "🔐",
+          "title": "A second step when signing in",
+          "text": "In My account you can turn on two-factor sign-in: a 6-digit code from an authenticator app on your phone, as well as your password. You get backup codes in case you lose the phone."
+        },
+        {
+          "icon": "🛡️",
+          "title": "Requiring it",
+          "perm": "users",
+          "text": "Settings → Users can make two-factor sign-in required for administrators or for everyone, and can reset it for someone who has lost their phone."
+        }
+      ]
+    },
+    {
       "version": "0.13",
       "date": "2026-12-12",
       "title": "Status messages",

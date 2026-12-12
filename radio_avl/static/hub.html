@@ -26,6 +26,8 @@
     <label id="f-name-wrap" hidden>Your name <input id="f-name" autocomplete="name"></label>
     <label>Username <input id="f-user" autocomplete="username" required autofocus></label>
     <label>Password <input id="f-pass" type="password" autocomplete="current-password" required></label>
+    <label id="f-code-wrap" hidden>Code from your authenticator app
+      <input id="f-code" inputmode="numeric" autocomplete="one-time-code" maxlength="9" placeholder="123456 (or a backup code)"></label>
     <div id="f-err" class="err" role="alert" hidden></div>
     <button type="submit" class="primary" id="f-btn">Sign in</button>
   </form>
@@ -168,6 +170,8 @@
       <div class="actions"><button type="button" id="ad-cancel">Cancel</button><button type="submit">Save</button></div>
     </form>
     <table class="units users"><tbody id="ad-rows"></tbody></table>
+    <h3>Two-factor sign-in for your account</h3>
+    <div id="twofa"></div>
   </section>
 
   <section class="card">
@@ -176,6 +180,8 @@
   </section>
 </div>
 <script src="/static/wallpaper.js"></script>
+<script src="/static/qrcode.js"></script>
+<script src="/static/twofa.js"></script>
 <script src="/static/hub.js"></script>
 </body>
 </html>

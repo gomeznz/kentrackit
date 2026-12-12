@@ -19,6 +19,7 @@ import threading
 import time
 
 from . import config as config_mod
+from . import twofactor
 
 ROLES = {
     "admin": {"label": "Administrator",
@@ -61,6 +62,10 @@ class AuthError(Exception):
     pass
 
 
+class TwoFactorNeeded(AuthError):
+    """The password was right; the sign-in page should now ask for the authenticator code."""
+
+
 def _h(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -79,6 +84,11 @@ class Auth:
             cols = {r[1] for r in self.db.execute("PRAGMA table_info(users)")}
             if "whats_new_seen" not in cols:     # v0.7
                 self.db.execute("ALTER TABLE users ADD COLUMN whats_new_seen TEXT DEFAULT ''")
+            if "totp_on" not in cols:            # v0.14: two-factor sign-in
+                self.db.execute("ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT ''")
+                self.db.execute("ALTER TABLE users ADD COLUMN totp_on INTEGER DEFAULT 0")
+                self.db.execute("ALTER TABLE users ADD COLUMN totp_last INTEGER DEFAULT 0")
+                self.db.execute("ALTER TABLE users ADD COLUMN backup_codes TEXT DEFAULT '[]'")
         self._migrate_legacy()
 
     # ---- users ------------------------------------------------------------
@@ -93,8 +103,92 @@ class Auth:
         return u
 
     def public(self, u):
-        return {k: u[k] for k in ("id", "username", "display_name", "role", "role_label", "units",
-                                  "enabled", "created", "last_login", "perms")}
+        out = {k: u[k] for k in ("id", "username", "display_name", "role", "role_label", "units",
+                                 "enabled", "created", "last_login", "perms")}
+        out["two_factor"] = bool(u.get("totp_on"))
+        out["must_set_up_2fa"] = self.must_set_up(u)
+        return out
+
+    # ---- two-factor sign-in --------------------------------------------------
+    def policy(self):
+        return (self.app.cfg.get("security") or {}).get("two_factor", "optional")
+
+    def must_set_up(self, u):
+        """The company requires two-factor for this user and they haven't set it up yet."""
+        if u.get("totp_on") or not u.get("id") or u["username"].lower() == SUPPORT_USER:
+            return False
+        p = self.policy()
+        return p == "all" or (p == "admins" and u["role"] == "admin")
+
+    def _issuer(self):
+        title = (self.app.cfg.get("web") or {}).get("title") or "KenTrackIt"
+        return title if "KenTrackIt" in title else f"KenTrackIt {title}"
+
+    def twofa_start(self, user, password):
+        if not config_mod.check_password(str(password), user["password_hash"]):
+            raise AuthError("That's not your password")
+        if user["totp_on"]:
+            raise AuthError("Two-factor sign-in is already on")
+        secret = twofactor.new_secret()
+        with self.lock, self.db:
+            self.db.execute("UPDATE users SET totp_secret=?, totp_on=0 WHERE id=?", (secret, user["id"]))
+        return {"secret": secret, "uri": twofactor.uri(secret, user["username"], self._issuer())}
+
+    def twofa_confirm(self, user, code):
+        u = self.user(user["id"])
+        if u["totp_on"] or not u["totp_secret"]:
+            raise AuthError("Start the setup again")
+        k = twofactor.matching_counter(u["totp_secret"], code)
+        if k is None:
+            raise AuthError("That code isn't right. Check the time on your phone and try the next code.")
+        shown, hashes = twofactor.new_backup_codes()
+        with self.lock, self.db:
+            self.db.execute("UPDATE users SET totp_on=1, totp_last=?, backup_codes=? WHERE id=?",
+                            (k, json.dumps(hashes), u["id"]))
+        self.audit(u, "turned on two-factor sign-in")
+        return shown
+
+    def twofa_off(self, user, password):
+        if not config_mod.check_password(str(password), user["password_hash"]):
+            raise AuthError("That's not your password")
+        self.twofa_reset(user["id"])
+        self.audit(user, "turned off two-factor sign-in")
+
+    def twofa_new_backup_codes(self, user, password):
+        if not config_mod.check_password(str(password), user["password_hash"]):
+            raise AuthError("That's not your password")
+        if not user["totp_on"]:
+            raise AuthError("Two-factor sign-in isn't on")
+        shown, hashes = twofactor.new_backup_codes()
+        with self.lock, self.db:
+            self.db.execute("UPDATE users SET backup_codes=? WHERE id=?", (json.dumps(hashes), user["id"]))
+        self.audit(user, "made new two-factor backup codes")
+        return shown
+
+    def twofa_reset(self, uid):
+        """Clear a user's two-factor (their own choice, or an administrator's for a lost phone)."""
+        with self.lock, self.db:
+            self.db.execute("UPDATE users SET totp_on=0, totp_secret='', totp_last=0, backup_codes='[]' WHERE id=?", (uid,))
+        self.basic_cache.clear()
+
+    def twofa_status(self, user):
+        return {"on": bool(user["totp_on"]), "backup_left": len(json.loads(user["backup_codes"] or "[]")),
+                "policy": self.policy(), "must": self.must_set_up(user)}
+
+    def _check_code(self, u, code):
+        """True if code is this user's current authenticator code or an unused backup code."""
+        k = twofactor.matching_counter(u["totp_secret"], code, after=u["totp_last"] or 0)
+        if k is not None:
+            with self.lock, self.db:
+                self.db.execute("UPDATE users SET totp_last=? WHERE id=?", (k, u["id"]))
+            return True
+        left = twofactor.use_backup_code(u["backup_codes"], code)
+        if left is not None:
+            with self.lock, self.db:
+                self.db.execute("UPDATE users SET backup_codes=? WHERE id=?", (left, u["id"]))
+            self.audit(u, f"signed in with a backup code ({len(json.loads(left))} left)")
+            return True
+        return False
 
     def set_whats_new_seen(self, uid, version):
         with self.lock, self.db:
@@ -242,7 +336,7 @@ class Auth:
                     self.locked[k] = now + LOCK_S
                     self.fails[k] = []
 
-    def login(self, username, password, remember, ip, agent):
+    def login(self, username, password, remember, ip, agent, code=None):
         keys = (f"ip:{ip}", f"user:{str(username).lower()}")
         self._check_lock(*keys)
         u = self.by_name(str(username).strip())
@@ -256,6 +350,13 @@ class Auth:
         if getattr(self.app, "hub", None) and u["username"].lower() == SUPPORT_USER:
             self._fail(*keys)
             raise AuthError("Wrong username or password")
+        if u["totp_on"]:
+            if not code:
+                raise TwoFactorNeeded("Enter the code from your authenticator app")
+            if not self._check_code(u, code):
+                self._fail(*keys)
+                self.audit(u, f"wrong two-factor code from {ip}")
+                raise TwoFactorNeeded("That code isn't right")
         token = self.create_session(u, remember, ip, agent)
         self.audit(u, f"signed in from {ip}")
         return token, u
@@ -314,6 +415,8 @@ class Auth:
         if not u or not u["enabled"] or not config_mod.check_password(pw, u["password_hash"]):
             self._fail(f"ip:{ip}", f"user:{name.lower()}")
             return None
+        if u["totp_on"] or self.must_set_up(u):
+            return None             # a password alone isn't enough for this account
         if len(self.basic_cache) > 100:
             self.basic_cache.clear()
         self.basic_cache[header] = u["id"]
@@ -369,6 +472,8 @@ def reset_password(db_path, username, password=None, out=print, service=None):
             return 1
     try:
         auth.save_user({"password": password, "enabled": True}, u["id"])
+        had_2fa = bool(u["totp_on"])
+        auth.twofa_reset(u["id"])
     except AuthError as e:
         out(str(e))
         return 1
@@ -376,6 +481,8 @@ def reset_password(db_path, username, password=None, out=print, service=None):
         auth.db.execute("DELETE FROM sessions WHERE user_id=?", (u["id"],))
     auth.audit(u, "password reset from the server's command line")
     out(f"Done: {u['username']} has a new password and is signed out everywhere.")
+    if had_2fa:
+        out("Their two-factor sign-in was turned off too; they can set it up again in My account.")
     if service:
         out(f"If it says 'Too many failed attempts' when signing in, run: sudo systemctl restart {service}")
     return 0

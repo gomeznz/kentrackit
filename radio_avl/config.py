@@ -52,6 +52,8 @@ DEFAULTS = {
                 "sip_auth_user": "", "sip_auth_password": "", "sip_register": False, "sip_codec": "PCMU",
                 "sip_hold_s": 8, "sip_inbound": True},
     "mobile": {"tracking": True, "interval_s": 15},
+    # two-factor sign-in: "optional" (each user's choice), "admins" or "all" must use it
+    "security": {"two_factor": "optional"},
     # what the radios' status numbers mean; "means" on/off marks a radio switched on or off
     "statuses": {"codes": []},
     # radio sign-out board (see radios.py); on the hosted service ASI turns it on per company
@@ -459,6 +461,12 @@ def apply_patch(cfg, patch, hosted=False):
             new["mobile"]["tracking"] = bool(mo["tracking"])
         if "interval_s" in mo:
             new["mobile"]["interval_s"] = _num(mo["interval_s"], 5, 600, "Phone report interval", True)
+
+    sec = patch.get("security")
+    if sec is not None and "two_factor" in sec:
+        if sec["two_factor"] not in ("optional", "admins", "all"):
+            raise Invalid("Two-factor sign-in can be optional, required for administrators, or required for everyone")
+        new["security"]["two_factor"] = sec["two_factor"]
 
     stt = patch.get("statuses")
     if stt is not None and "codes" in stt:

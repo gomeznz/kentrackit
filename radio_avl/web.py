@@ -26,7 +26,7 @@ from . import config as config_mod
 
 log = logging.getLogger("radio-avl")
 from . import appdist, geo, reports, voice as voice_mod, lcd as lcd_mod, talk as talk_mod
-from .auth import AuthError, ROLES, REMEMBER_S
+from .auth import AuthError, TwoFactorNeeded, ROLES, REMEMBER_S
 
 STATIC = os.path.abspath(os.path.join(os.path.dirname(__file__), "static"))
 TILE_RE = re.compile(r"^/tiles/(sat/)?(\d{1,2})/(\d{1,7})/(\d{1,7})$")
@@ -98,6 +98,10 @@ PUBLIC = {"/login", "/login/", "/setup", "/setup/", "/api/login", "/api/setup", 
 HOSTED_BLOCKED = {"/api/console/devices", "/api/check-port", "/api/restart", "/api/tiles/clear",
                   "/api/setup", "/setup", "/setup/", "/api/app/upload", "/api/app", "/api/lcd"}
 PRIVATE_EVENTS = {"audit", "settings"}
+# what someone who still has to set up two-factor sign-in can reach
+SETUP_2FA_PATHS = {"/account", "/account/", "/api/me", "/api/config", "/api/logout", "/api/2fa", "/api/2fa/start",
+                   "/api/2fa/confirm", "/api/whats-new", "/api/whats-new/seen"}
+TWOFA_RESET_RE = re.compile(r"^/api/users/(\d{1,9})/2fa-reset$")
 # a station tablet's board link (?key=) opens only these, as a stand-in user who can sign radios in and out
 BOARD_PATHS = {"/radios", "/radios/", "/api/radios", "/api/radios/out", "/api/radios/in"}
 BOARD_USER = {"id": 0, "username": "radio-board", "display_name": "Sign-out board", "role": "board",
@@ -380,6 +384,13 @@ def make_handler(app):
                 return False
             self._identify(allow_basic=p.startswith(("/api/", "/tiles/")))
             if self.user:
+                if app.auth.must_set_up(self.user) and p not in SETUP_2FA_PATHS:
+                    # the company requires two-factor sign-in: nothing else until it's set up
+                    if p.startswith(("/api/", "/tiles/")):
+                        self._json({"error": "Set up two-factor sign-in first (My account)", "must_set_up_2fa": True}, 403)
+                    else:
+                        self._redirect("/account")
+                    return False
                 return True
             if p in BOARD_PATHS and app.radios.board_key_ok(parse_qs(urlparse(self.path).query).get("key", [""])[0]):
                 self.user = BOARD_USER
@@ -696,6 +707,8 @@ def make_handler(app):
 
             if p == "/api/settings":
                 return self._json(dict(config_mod.public(cfg), hosted=app.hosted)) if self._need("settings") else None
+            if p == "/api/2fa":
+                return self._json(app.auth.twofa_status(self.user))
             if p == "/api/push":
                 return self._json(app.push.status())
             if p == "/api/billing":
@@ -834,7 +847,10 @@ def make_handler(app):
                 try:
                     token, u = app.auth.login(body.get("username", ""), body.get("password", ""),
                                               bool(body.get("remember")), self._ip(),
-                                              self.headers.get("User-Agent", ""))
+                                              self.headers.get("User-Agent", ""), body.get("code"))
+                except TwoFactorNeeded as e:
+                    time.sleep(0.5)
+                    return self._json({"error": str(e), "two_factor": True}, 401)
                 except AuthError as e:
                     time.sleep(0.5)
                     return self._json({"error": str(e)}, 401)
@@ -876,6 +892,33 @@ def make_handler(app):
                 except AuthError as e:
                     return self._json({"error": str(e)}, 400)
                 app.auth.audit(self.user, "changed their password")
+                return self._json({"ok": True})
+
+            # ---- two-factor sign-in (your own)
+            if p.startswith("/api/2fa/"):
+                try:
+                    if p == "/api/2fa/start":
+                        return self._json(app.auth.twofa_start(self.user, body.get("password", "")))
+                    if p == "/api/2fa/confirm":
+                        return self._json({"ok": True, "backup_codes": app.auth.twofa_confirm(self.user, body.get("code", ""))})
+                    if p == "/api/2fa/off":
+                        if app.auth.policy() == "all" or (app.auth.policy() == "admins" and self.user["role"] == "admin"):
+                            raise AuthError("Your administrator requires two-factor sign-in for this account")
+                        app.auth.twofa_off(self.user, body.get("password", ""))
+                        return self._json({"ok": True})
+                    if p == "/api/2fa/backup-codes":
+                        return self._json({"ok": True, "backup_codes": app.auth.twofa_new_backup_codes(self.user, body.get("password", ""))})
+                except AuthError as e:
+                    return self._json({"error": str(e)}, 400)
+            m = TWOFA_RESET_RE.match(p)
+            if m:
+                if not self._need("users"):
+                    return
+                target = app.auth.user(int(m.group(1)))
+                if not target:
+                    return self._json({"error": "No such user"}, 404)
+                app.auth.twofa_reset(target["id"])
+                app.auth.audit(self.user, f"reset two-factor sign-in for {target['username']}")
                 return self._json({"ok": True})
 
             # ---- users (admin)

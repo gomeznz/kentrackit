@@ -199,6 +199,23 @@ sudo -u radio-avl python3 -m radio_avl --config /etc/radio-avl/config.json --res
 If sign-in then says "Too many failed attempts", `sudo systemctl restart radio-avl` clears the lock.
 The hosted service has the same command; see [docs/hosted.md](docs/hosted.md).
 
+## Two-factor sign-in
+
+Each user can add a second step to signing in under **My account**: a 6-digit code from an
+authenticator app (Google Authenticator, Microsoft Authenticator, 1Password...). Setup shows a QR
+code, asks for one code to confirm, and gives ten one-time backup codes. It needs no outside
+service, so it works on a box with no internet.
+
+- **Policy** (Settings → Users): optional, required for administrators, or required for everyone.
+  When it's required, people set it up the next time they open KenTrackIt, before anything else.
+- **Lost phone:** a backup code, or an administrator presses **Reset two-factor** on the user. If
+  nobody can get in, the command-line password reset clears it too.
+- Accounts with two-factor can't be used with a password alone from scripts (HTTP Basic).
+- The station tablet's board link and the wall display link don't sign in, so they aren't affected.
+- ASI administrators set up their own on `/hub`, and can reset each other's.
+
+The QR code is drawn by `static/qrcode.js` (qrcode-generator by Kazuhiko Arase, MIT licence).
+
 ## Status messages
 
 **Settings → Status messages** names the status numbers the radios send, so the unit list and the

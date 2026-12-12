@@ -641,20 +641,40 @@
   // ---- users ----------------------------------------------------------------------
   let USERS = null, ME = null, editing = null;
   const unitLabel = (id) => { const u = USERS.units.find((x) => x.id === id); return u && u.alias ? `${u.alias} (${id})` : id; };
+  $("sec-2fa").onchange = async () => {
+    const v = $("sec-2fa").value;
+    if (v !== "optional" && ME && !ME.two_factor && (v === "all" || ME.role === "admin") &&
+        !confirm("You haven't set up two-factor sign-in yourself yet, so you'll be asked to set it up straight away. Carry on?")) {
+      $("sec-2fa").value = S.security.two_factor; return;
+    }
+    try { const r = await post("/api/settings", { security: { two_factor: v } }); S = r.settings; toast("Saved"); loadAudit();
+          if (v !== "optional" && ME && !ME.two_factor) location.href = "/account"; }
+    catch (e) { toast(e.message, true); $("sec-2fa").value = S.security.two_factor; }
+  };
   async function loadUsers() {
+    $("sec-2fa").value = S.security.two_factor;
     USERS = await api("/api/users");
     const tb = $("user-rows"); tb.replaceChildren();
     for (const u of USERS.users) {
       const tr = document.createElement("tr"); if (!u.enabled) tr.className = "off";
       const nm = document.createElement("td");
       const b = document.createElement("div"); b.className = "uname"; b.textContent = u.display_name || u.username;
-      const s = document.createElement("div"); s.className = "usub"; s.textContent = u.username + (u.enabled ? "" : " · disabled") + (ME && u.id === ME.id ? " · you" : "");
+      const s = document.createElement("div"); s.className = "usub"; s.textContent = u.username + (u.enabled ? "" : " · disabled") + (ME && u.id === ME.id ? " · you" : "") + (u.two_factor ? " · two-factor on" : "");
       nm.append(b, s);
       const role = document.createElement("td"); role.textContent = u.role_label;
       const un = document.createElement("td"); un.textContent = u.units === null ? "All" : u.units.length ? u.units.map(unitLabel).join(", ") : "None";
       const last = document.createElement("td"); last.textContent = when(u.last_login);
       const act = document.createElement("td"); act.className = "act";
       const e = document.createElement("button"); e.textContent = "Edit"; e.onclick = () => openUser(u); act.appendChild(e);
+      if (u.two_factor && !(ME && u.id === ME.id)) {
+        const r2 = document.createElement("button"); r2.textContent = "Reset two-factor";
+        r2.title = "For a lost phone: they sign in with just their password and can set it up again";
+        r2.onclick = async () => {
+          if (!confirm(`Reset two-factor sign-in for ${u.display_name || u.username}?`)) return;
+          try { await post(`/api/users/${u.id}/2fa-reset`, {}); toast("Two-factor reset"); loadUsers(); loadAudit(); } catch (err) { toast(err.message, true); }
+        };
+        act.append(" ", r2);
+      }
       tr.append(nm, role, un, last, act); tb.appendChild(tr);
     }
   }
