@@ -895,9 +895,12 @@ def make_hub_handler(hub):
                 if "~" in key:
                     slug = key.split("~", 1)[0]
             if not slug:
-                slug = self._cookie_slug()
-                if not slug and method == "POST" and p == "/api/login":
+                # Signing in: the username says which company, whatever cookie is left over from an
+                # earlier session (another company's, or one that no longer exists).
+                if method == "POST" and p == "/api/login":
                     slug = self._login_slug()
+                if not slug:
+                    slug = self._cookie_slug()
                 if not slug and self.headers.get("Authorization", "").startswith("Basic "):
                     slug = self._basic_slug()
             return hub.app(slug) if slug else None

@@ -419,3 +419,25 @@ def test_status_dashboard():
     finally:
         hub.shutdown()
         srv.shutdown()
+
+
+def test_sign_in_ignores_a_leftover_cookie():
+    """A phone app or browser still holding a session cookie from another company, or from one that
+    has since been removed, must still be able to sign in: the username decides the company."""
+    from radio_avl import web
+    hub, srv, base, asi = make_hub()
+    try:
+        add(asi, "Alpha", "alpha", "anna", "password123")
+        add(asi, "Beta", "beta", "ben", "password123")
+        for stale in ("gone~abc123", "beta~abc123", "abc123", "alpha~abc123"):
+            c = Client(base)
+            code, b = c("POST", "/api/login", {"username": "anna", "password": "password123"},
+                        {"Cookie": f"{web.COOKIE}={stale}"})
+            assert code == 200 and b["user"]["username"] == "anna", (stale, code, b)
+            assert c("GET", "/api/me")[0] == 200
+        # a wrong password is still refused, and an unknown user learns nothing
+        c = Client(base)
+        assert c("POST", "/api/login", {"username": "anna", "password": "nope-nope"}, {"Cookie": f"{web.COOKIE}=beta~x"})[0] == 401
+        assert c("POST", "/api/login", {"username": "nobody", "password": "password123"}, {"Cookie": f"{web.COOKIE}=gone~x"})[0] == 401
+    finally:
+        srv.shutdown()
