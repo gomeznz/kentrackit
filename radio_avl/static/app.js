@@ -77,6 +77,7 @@
   function icon(u) {
     const moving = u.last_speed_kn != null && u.last_speed_kn > 1.5 && u.last_course != null;
     const box = el("div", `unit-icon st-${state(u)}${selected === u.id ? " sel" : ""}${emergencyUnits().has(u.id) ? " emerg" : ""}${talking(u.id) ? " talking" : ""}`);
+    box.dataset.unit = u.id;
     const pin = el("div", "pin"); pin.style.background = colour(u);
     if (moving) {
       const a = el("div", "arrow"); a.style.color = colour(u);
@@ -137,6 +138,7 @@
       let L1 = labelEls.get(id);
       if (!L1) {
         const node = el("div", "ulabel");
+        node.dataset.unit = id;
         node.onclick = () => select(id, false);
         labelLayer.appendChild(node);
         L1 = { node }; labelEls.set(id, L1);
@@ -198,7 +200,106 @@
       else { e.marker.setLatLng(ll); e.marker.setIcon(icon(u)); }
     }
     scheduleLabels();
+    if (hoverId === u.id) showHover(u.id);
   }
+
+  // ---- hover card: who and what a marker is, while the pointer is over it ----------------
+  // Radio sign-out (if this company uses it) says who has each radio and gives their photo.
+  let board = { radios: new Map(), crew: new Map() };
+  async function loadBoard() {
+    if (!(cfg.radios && can("radios"))) return;
+    try {
+      const res = await fetch("/api/radios");
+      if (!res.ok) return;
+      const b = await res.json();
+      board = { radios: new Map(b.radios.map((r) => [r.unit, r])), crew: new Map(b.crew.map((c) => [c.id, c])) };
+      if (hoverId) showHover(hoverId);
+    } catch (e) { /* the card just leaves the sign-out lines off */ }
+  }
+  const initials = (name) => {
+    const w = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (!w.length) return "?";
+    return (Array.from(w[0])[0] + (w.length > 1 ? Array.from(w[w.length - 1])[0] : "")).toUpperCase();
+  };
+  const FACE_COLOURS = ["#1f6feb", "#0f766e", "#b45309", "#7c3aed", "#be185d", "#15803d", "#b91c1c", "#0369a1"];
+  function face(person) {
+    const badge = () => {
+      const b = el("span", "hc-face hc-badge", initials(person.name));
+      let h = 0; for (const ch of String(person.name)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+      b.style.background = FACE_COLOURS[h % FACE_COLOURS.length];
+      return b;
+    };
+    if (!person.photo) return badge();
+    const i = el("img", "hc-face");
+    i.alt = ""; i.src = `/api/radios/crew/${person.id}/photo?v=${encodeURIComponent(person.photo)}`;
+    i.onerror = () => i.replaceWith(badge());
+    return i;
+  }
+  const hover = el("div", "hover-card"); hover.hidden = true;
+  map.getContainer().appendChild(hover);
+  let hoverId = null;
+  const hhmm = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const sinceText = (t) => {
+    const d = new Date(t * 1000);
+    return d.toDateString() === new Date().toDateString() ? hhmm(t)
+      : d.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" }) + " " + hhmm(t);
+  };
+  function showHover(id) {
+    const e = units.get(id);
+    if (!e || !e.marker) return hideHover();
+    hoverId = id;
+    const u = e.data, r = board.radios.get(id), holder = r && r.holder;
+    const person = holder && (board.crew.get(holder.crew_id) || { id: holder.crew_id, name: holder.name, photo: null });
+    const phone = /^PH\d{4}$/.test(id);
+    const row = (k, v, cls) => { const d = el("div", "hc-row" + (cls ? " " + cls : "")); d.append(el("span", "hc-k", k), el("span", "hc-v", v)); return d; };
+    const head = el("div", "hc-head");
+    if (person) head.appendChild(face(person));
+    else { const dot = el("span", "hc-dot"); dot.style.background = colour(u); head.appendChild(dot); }
+    const title = el("div", "hc-title");
+    title.append(el("b", null, person ? person.name : label(u)),
+                 el("small", null, phone ? "Phone · " + id : r ? `Radio ${r.short} · ${id}` : "ID " + id));
+    head.appendChild(title);
+    const rows = [];
+    if (emergencyUnits().has(id)) rows.push(row("Alert", "Emergency: not acknowledged", "bad"));
+    if (holder) {
+      if (r.name) rows.push(row("Radio", r.name));
+      rows.push(row("Signed out", "since " + sinceText(holder.since)));
+    } else if (r) {
+      rows.push(row("Sign-out", r.status ? r.status.tag + (r.status.note ? ": " + r.status.note : "") : "Not signed out"));
+    }
+    const st = state(u), heard = Math.max(u.last_seen || 0, u.last_call || 0) || null;
+    rows.push(row("Now", talking(id) ? "Talking now" : u.power === "off" ? "Switched off"
+      : (st === "live" || st === "voice" ? "Live" : st === "stale" ? "Late" : "Lost") + " · heard " + ago(heard),
+      talking(id) || st === "live" || st === "voice" ? "ok" : st === "stale" ? "warn" : "dim"));
+    if (callOnly(u)) rows.push(row("Position", "No GPS: calls only"));
+    else if (!u.last_valid) rows.push(row("Position", "No GPS fix at last report"));
+    else rows.push(row("Moving", u.last_speed_kn != null && u.last_speed_kn > 1.5
+      ? speed(u.last_speed_kn) + (u.last_course != null ? " · heading " + Math.round(u.last_course) + "°" : "") : "Stopped"));
+    const stt = cfg.statuses && cfg.statuses[u.status_code];
+    if (stt && !stt.means) rows.push(row("Status", stt.label));
+    const zn = zoneNames(e.zones); if (zn.length) rows.push(row("Zone", zn.join(", ")));
+    if (u.last_call) rows.push(row("Last call", ago(u.last_call)));
+    hover.replaceChildren(head, ...rows);
+    hover.hidden = false;
+    // above the marker, or below it near the top edge; kept inside the map
+    const pt = map.latLngToContainerPoint(e.marker.getLatLng()), box = map.getSize();
+    const w = hover.offsetWidth, h = hover.offsetHeight;
+    const x = Math.max(8, Math.min(box.x - w - 8, pt.x - w / 2));
+    const y = pt.y - h - 18 >= 8 ? pt.y - h - 18 : Math.min(box.y - h - 8, pt.y + 18);
+    hover.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+  function hideHover() { hoverId = null; hover.hidden = true; }
+  // One listener for every marker and label: markers are redrawn as units report, so a listener on
+  // each would lose track of the pointer. A finger has no hover: tapping opens the unit's panel.
+  map.getContainer().addEventListener("pointermove", (ev) => {
+    if (ev.pointerType !== "mouse" || ev.buttons) return hideHover();
+    const t = ev.target.closest && ev.target.closest("[data-unit]");
+    const id = t && t.dataset.unit;
+    if (!id) { if (hoverId) hideHover(); return; }
+    if (id !== hoverId) showHover(id);
+  });
+  map.getContainer().addEventListener("pointerleave", hideHover);
+  map.on("movestart zoomstart", hideHover);
 
   // ---- tabs ------------------------------------------------------------
   let tab = "units";
@@ -705,6 +806,7 @@
   if (withPos.length) { fitAll(); fitted = true; }
   for (const ev of ev0.reverse()) logLine(ev.rx_time, (ev.unit_id ? ev.unit_id + ": " : "") + ev.detail);
   setTrails(trailsOn);
+  loadBoard();
   if (new URLSearchParams(location.search).get("wall") === "1") setWall(true, false);
 
   // ---- live updates ----------------------------------------------------
@@ -725,6 +827,7 @@
       logLine(d.rx_time, `${label(d.unit)} ${d.valid ? "reported · " + speed(d.speed_kn) : "reported, no GPS fix"}`);
     });
     es.addEventListener("unit", (m) => { upsert(JSON.parse(m.data)); renderList(); renderDetail(); });
+    es.addEventListener("radios", loadBoard);
     es.addEventListener("unit_removed", (m) => {
       const id = JSON.parse(m.data).id, e = units.get(id);
       if (e && e.marker) map.removeLayer(e.marker);

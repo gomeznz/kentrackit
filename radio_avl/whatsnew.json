@@ -2,6 +2,18 @@
   "_help": "Newest release first. Each user sees the releases newer than the last one they've seen, once. Add a release at the top and bump VERSION in main.py to match. An item with \"perm\" is only shown to users with that permission (e.g. settings = administrators). An item with \"only\": \"box\" or \"hosted\" is only shown on a site box or on the hosted service.",
   "releases": [
     {
+      "version": "0.16",
+      "date": "2026-12-14",
+      "title": "Details at a glance on the map",
+      "items": [
+        {
+          "icon": "🖱️",
+          "title": "Hover over a unit",
+          "text": "Rest the mouse pointer on a unit's marker or its label and a card shows who has the radio (with their photo or initials), the radio's number and name, how long ago it was heard, whether it is moving, its status and its zone. Move away and the card closes. On a touch screen, tap the unit as before."
+        }
+      ]
+    },
+    {
       "version": "0.15",
       "date": "2026-12-14",
       "title": "Faces on the radio board",
