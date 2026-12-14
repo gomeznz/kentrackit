@@ -183,3 +183,77 @@ def test_status_tags(box):
     assert alias(app, "U00001") == "Sam (0001)"
     with pytest.raises(config_mod.Invalid):
         app.update_settings({"radios": {"labels": {"free": " "}}})
+
+
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 200          # starts like a JPEG: that's all the server checks
+
+
+def test_crew_photos(box):
+    """A photo per person: managers set it, anyone who can see the board (the station tablet
+    included) can look at it, and the board says who has one so the rest get initials."""
+    import base64
+    app = box
+    srv = web.serve(app)
+    base = f"http://127.0.0.1:{app.cfg['web']['port']}"
+    b64 = lambda raw: base64.b64encode(raw).decode()
+    try:
+        app.auth.save_user({"username": "admin", "password": "password123", "role": "admin"})
+        app.auth.save_user({"username": "firey", "password": "password123", "role": "viewer"})
+        adm, v, anon = Client(base), Client(base), Client(base)
+        adm("POST", "/api/login", {"username": "admin", "password": "password123"})
+        v("POST", "/api/login", {"username": "firey", "password": "password123"})
+        corey = adm("POST", "/api/radios/crew", {"name": "Corey D"})[1]["id"]
+        nick = adm("POST", "/api/radios/crew", {"name": "Nick P"})[1]["id"]
+        url = f"/api/radios/crew/{corey}/photo"
+        assert adm("GET", url)[0] == 404
+        assert [c["photo"] for c in adm("GET", "/api/radios")[1]["crew"]] == [None, None]
+        # only managers set photos, and only real, small pictures are taken
+        assert v("POST", url, {"image": b64(JPEG)})[0] == 403
+        assert adm("POST", url, {"image": b64(b"<svg onload=alert(1)>")})[0] == 400
+        assert adm("POST", url, {"image": "not base64!"})[0] == 400
+        assert adm("POST", url, {"image": b64(JPEG + b"\x00" * 70_000)})[0] == 400
+        assert adm("POST", "/api/radios/crew/999/photo", {"image": b64(JPEG)})[0] == 400
+        code, r = adm("POST", url, {"image": b64(JPEG)})
+        assert code == 200 and r["photo"]
+        crew_now = {c["name"]: c["photo"] for c in adm("GET", "/api/radios")[1]["crew"]}
+        assert crew_now["Corey D"] == r["photo"] and crew_now["Nick P"] is None
+        assert v("GET", url)[1] == JPEG
+        # the station tablet sees photos, and can't change them
+        assert anon("GET", url)[0] == 401
+        key = adm("POST", "/api/radios/board-key", {})[1]["key"]
+        assert anon("GET", url + "?v=1&key=" + key)[1] == JPEG
+        assert anon("POST", url + "?key=" + key, {"image": b64(JPEG)})[0] == 401
+        assert anon("DELETE", url + "?key=" + key)[0] == 401
+        assert anon("GET", url + "?key=wrong")[0] == 401
+        # taken off again
+        assert v("DELETE", url)[0] == 403
+        assert adm("DELETE", url)[0] == 200 and adm("GET", url)[0] == 404
+        # a person taken off the list doesn't keep their photo
+        adm("POST", f"/api/radios/crew/{nick}/photo", {"image": b64(JPEG)})
+        adm("DELETE", f"/api/radios/crew/{nick}")
+        assert adm("GET", f"/api/radios/crew/{nick}/photo")[0] == 404
+        assert app.store.db.execute("SELECT photo FROM crew WHERE id=?", (nick,)).fetchone()[0] is None
+    finally:
+        srv.shutdown()
+
+
+def test_crew_photos_on_the_hosted_service():
+    import base64
+    hub, srv, base, asi = make_hub()
+    try:
+        add(asi, "Airport Fire", "afs", "afsadmin", "password123")
+        add(asi, "Acme", "acme", "acmeadmin", "password123")
+        assert asi("POST", "/hub/api/companies/afs", {"radios": True})[0] == 200
+        c, other, anon = Client(base), Client(base), Client(base)
+        c("POST", "/api/login", {"username": "afsadmin", "password": "password123"})
+        other("POST", "/api/login", {"username": "acmeadmin", "password": "password123"})
+        cid = c("POST", "/api/radios/crew", {"name": "Corey D"})[1]["id"]
+        url = f"/api/radios/crew/{cid}/photo"
+        assert c("POST", url, {"image": base64.b64encode(JPEG).decode()})[0] == 200
+        key = c("POST", "/api/radios/board-key", {})[1]["key"]
+        assert anon("GET", url + "?key=" + key)[1] == JPEG          # the tablet's link finds its company
+        assert other("GET", url)[0] == 404                           # another company has no such person
+        assert anon("GET", url + "?key=acme~rb_guess")[0] == 401
+    finally:
+        hub.shutdown()
+        srv.shutdown()

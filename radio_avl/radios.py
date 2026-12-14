@@ -52,6 +52,20 @@ class RadioError(ValueError):
     pass
 
 
+PHOTO_MAX = 64 * 1024       # the page sends about 15 KB
+
+
+def photo_type(data):
+    """The picture's content type from its first bytes, or None if it isn't one we show."""
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
 def display_name(person, unit_id):
     """What a signed-out radio is called: the person, with the radio's own number kept on it."""
     return f"{person} ({short_id(unit_id)})"
@@ -69,6 +83,11 @@ class Radios:
         self.db, self.lock = app.store.db, app.store.lock
         with self.lock:
             self.db.executescript(SCHEMA)
+            cols = {r[1] for r in self.db.execute("PRAGMA table_info(crew)")}
+            if "photo" not in cols:
+                self.db.execute("ALTER TABLE crew ADD COLUMN photo BLOB")
+                self.db.execute("ALTER TABLE crew ADD COLUMN photo_t REAL")
+                self.db.commit()
 
     @property
     def cfg(self):
@@ -79,7 +98,10 @@ class Radios:
 
     # ---- the crew -------------------------------------------------------------------------
     def crew(self, include_inactive=False):
-        q = "SELECT id, name, active FROM crew" + ("" if include_inactive else " WHERE active=1") + " ORDER BY name COLLATE NOCASE"
+        # "photo" is when the photo was set (it goes in the picture's address, so a new one shows
+        # straight away), or None: the board then shows the person's initials.
+        q = ("SELECT id, name, active, photo_t AS photo FROM crew" + ("" if include_inactive else " WHERE active=1") +
+             " ORDER BY name COLLATE NOCASE")
         with self.lock:
             return [dict(r) for r in self.db.execute(q)]
 
@@ -111,8 +133,43 @@ class Radios:
         if held:
             self.sign_in(held["unit_id"], by)
         with self.lock, self.db:
-            # kept for the history, just off the board
-            self.db.execute("UPDATE crew SET active=0 WHERE id=?", (crew_id,))
+            # kept for the history, just off the board; their photo isn't kept
+            self.db.execute("UPDATE crew SET active=0, photo=NULL, photo_t=NULL WHERE id=?", (crew_id,))
+
+    # ---- photos ---------------------------------------------------------------------------
+    def set_photo(self, crew_id, data):
+        """A small picture of the person for their card. The browser scales it down before
+        sending; this only takes what's already small and really is a picture."""
+        if not data:
+            raise RadioError("No picture was sent")
+        if len(data) > PHOTO_MAX:
+            raise RadioError("That picture is too large")
+        if not photo_type(data):
+            raise RadioError("That isn't a JPEG, PNG or WebP picture")
+        t = time.time()
+        with self.lock, self.db:
+            n = self.db.execute("UPDATE crew SET photo=?, photo_t=? WHERE id=? AND active=1", (data, t, crew_id)).rowcount
+        if not n:
+            raise RadioError("No such person")
+        return t
+
+    def clear_photo(self, crew_id):
+        with self.lock, self.db:
+            self.db.execute("UPDATE crew SET photo=NULL, photo_t=NULL WHERE id=?", (crew_id,))
+
+    def photo(self, crew_id):
+        """-> (bytes, content type) or None."""
+        with self.lock:
+            r = self.db.execute("SELECT photo FROM crew WHERE id=? AND active=1", (crew_id,)).fetchone()
+        if not r or not r[0]:
+            return None
+        data = bytes(r[0])
+        return data, photo_type(data)
+
+    def crew_name(self, crew_id):
+        with self.lock:
+            r = self.db.execute("SELECT name FROM crew WHERE id=?", (crew_id,)).fetchone()
+        return r[0] if r else str(crew_id)
 
     # ---- the bank of radios -------------------------------------------------------------------
     def bank(self):

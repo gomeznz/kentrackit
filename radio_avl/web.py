@@ -106,6 +106,15 @@ TWOFA_RESET_RE = re.compile(r"^/api/users/(\d{1,9})/2fa-reset$")
 BOARD_PATHS = {"/radios", "/radios/", "/api/radios", "/api/radios/out", "/api/radios/in"}
 BOARD_USER = {"id": 0, "username": "radio-board", "display_name": "Sign-out board", "role": "board",
               "perms": ["radios"], "units": None, "enabled": True}
+PHOTO_RE = re.compile(r"^/api/radios/crew/(\d{1,9})/photo$")
+
+
+def board_path(p, method="GET"):
+    """What a station tablet's board link may open: the board, signing out and in, and the
+    crew's photos (to look at, not to change)."""
+    return p in BOARD_PATHS or (method in ("GET", "HEAD") and bool(PHOTO_RE.match(p)))
+
+
 CREW_RE = re.compile(r"^/api/radios/crew/(\d{1,9})$")       # only administrators see these in the activity log
 
 
@@ -392,7 +401,7 @@ def make_handler(app):
                         self._redirect("/account")
                     return False
                 return True
-            if p in BOARD_PATHS and app.radios.board_key_ok(parse_qs(urlparse(self.path).query).get("key", [""])[0]):
+            if board_path(p, self.command) and app.radios.board_key_ok(parse_qs(urlparse(self.path).query).get("key", [""])[0]):
                 self.user = BOARD_USER
                 return True
             if p.startswith(("/api/", "/tiles/")):
@@ -491,6 +500,16 @@ def make_handler(app):
                 b["can_history"] = app.auth.can(self.user, "reports")
                 b["board"] = self.user is BOARD_USER
                 return self._json(b)
+            m = PHOTO_RE.match(p)
+            if m:
+                if not self._need("radios"):
+                    return
+                ph = app.radios.photo(int(m.group(1)))
+                if not ph:
+                    return self._json({"error": "No photo"}, 404)
+                # the address carries when the photo was set, so it can be kept for good
+                return self._send(200, ph[0], ph[1], {"Cache-Control": "private, max-age=31536000, immutable",
+                                                      "X-Content-Type-Options": "nosniff"})
             if p in ("/api/radios/history", "/api/radios/history.csv"):
                 if not self._need("reports"):
                     return
@@ -798,6 +817,22 @@ def make_handler(app):
                 except RadioError as e:
                     return self._json({"error": str(e)}, 400)
                 return self._json(dict(r, ok=True))
+            m = PHOTO_RE.match(p)
+            if m:
+                if not self._need("units"):
+                    return
+                from .radios import RadioError
+                try:
+                    raw = base64.b64decode(str(body.get("image", "")), validate=True)
+                except (ValueError, TypeError):
+                    return self._json({"error": "That picture didn't arrive in one piece. Try again."}, 400)
+                try:
+                    t = app.radios.set_photo(int(m.group(1)), raw)
+                except RadioError as e:
+                    return self._json({"error": str(e)}, 400)
+                app.auth.audit(self.user, f"set a photo for {app.radios.crew_name(int(m.group(1)))} on the radio sign-out list")
+                app.broker.publish("radios", {"t": time.time()})
+                return self._json({"ok": True, "photo": t})
             if p == "/api/radios/crew" or CREW_RE.match(p):
                 if not self._need("units"):
                     return
@@ -1030,6 +1065,14 @@ def make_handler(app):
                 return self._json({"error": "Cross-site request refused"}, 403)
             if not self._gate(p):
                 return
+            m = PHOTO_RE.match(p)
+            if m:
+                if not self._need("units"):
+                    return
+                app.radios.clear_photo(int(m.group(1)))
+                app.auth.audit(self.user, f"removed the photo for {app.radios.crew_name(int(m.group(1)))} on the radio sign-out list")
+                app.broker.publish("radios", {"t": time.time()})
+                return self._json({"ok": True})
             m = CREW_RE.match(p)
             if m:
                 if not self._need("units"):

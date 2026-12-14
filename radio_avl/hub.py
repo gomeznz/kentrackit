@@ -40,7 +40,7 @@ from . import config as config_mod
 from .appdist import AppStore
 from .auth import Auth, AuthError, TwoFactorNeeded, SUPPORT_USER, _h
 from .store import Store
-from .web import TileCache, make_handler, _Server, _SafeCSV, BOARD_PATHS
+from .web import TileCache, make_handler, _Server, _SafeCSV, board_path
 
 log = logging.getLogger("radio-avl")
 
@@ -889,7 +889,7 @@ def make_hub_handler(hub):
         def _company(self, p, method):
             """-> the company's App for this request, or None (handled by the hub)."""
             slug = self._host_slug()
-            if not slug and p in BOARD_PATHS:
+            if not slug and board_path(p, method):
                 # a station tablet's sign-out board link carries its company in the key
                 key = parse_qs(urlparse(self.path).query).get("key", [""])[0]
                 if "~" in key:

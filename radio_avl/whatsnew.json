@@ -2,6 +2,30 @@
   "_help": "Newest release first. Each user sees the releases newer than the last one they've seen, once. Add a release at the top and bump VERSION in main.py to match. An item with \"perm\" is only shown to users with that permission (e.g. settings = administrators). An item with \"only\": \"box\" or \"hosted\" is only shown on a site box or on the hosted service.",
   "releases": [
     {
+      "version": "0.15",
+      "date": "2026-12-14",
+      "title": "Faces on the radio board",
+      "items": [
+        {
+          "icon": "📷",
+          "title": "Photos on the sign-out board",
+          "text": "Each person on the radio sign-out board now has a face beside their name: their photo, or a badge with their initials until one is added."
+        },
+        {
+          "icon": "➕",
+          "title": "Adding a photo",
+          "perm": "units",
+          "text": "On the Radios page under People, press the camera button beside a name and choose a picture. It is cropped and scaled down for you. \"No photo\" goes back to initials."
+        },
+        {
+          "icon": "🔧",
+          "title": "Radio names stay put",
+          "perm": "units",
+          "text": "Saving a radio in Settings → Units while someone has it signed out no longer turns that person's name into the radio's own name. The list now shows the radio's own name, with a note of who has it."
+        }
+      ]
+    },
+    {
       "version": "0.14",
       "date": "2026-12-12",
       "title": "Two-factor sign-in",

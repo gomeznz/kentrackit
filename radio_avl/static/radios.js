@@ -29,6 +29,34 @@
     return s < 120 ? "heard just now" : s < 3600 ? `heard ${Math.round(s / 60)} min ago` : s < 86400 ? `heard ${Math.round(s / 3600)} h ago` : `heard ${Math.round(s / 86400)} d ago`;
   };
 
+  // ---- faces: the person's photo, or a badge with their initials ----------------------------------
+  // "Corey D" -> CD, "Aroha" -> A, "Mary-Anne Te Whiti" -> MW
+  const initials = (name) => {
+    const w = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (!w.length) return "?";
+    const first = Array.from(w[0])[0], last = w.length > 1 ? Array.from(w[w.length - 1])[0] : "";
+    return (first + last).toUpperCase();
+  };
+  const BADGES = ["#1f6feb", "#0f766e", "#b45309", "#7c3aed", "#be185d", "#15803d", "#b91c1c", "#0369a1"];
+  const badgeColour = (name) => { let h = 0; for (const ch of String(name)) h = (h * 31 + ch.codePointAt(0)) >>> 0; return BADGES[h % BADGES.length]; };
+  const photoUrl = (c) => `/api/radios/crew/${c.id}/photo?v=${encodeURIComponent(c.photo)}` + (key ? "&key=" + encodeURIComponent(key) : "");
+  function face(c, cls) {
+    if (c.photo) {
+      const i = el("img", "face " + (cls || ""));
+      i.src = photoUrl(c); i.alt = ""; i.loading = "lazy"; i.decoding = "async";
+      // a picture that won't load falls back to the initials
+      i.onerror = () => i.replaceWith(badge(c, cls));
+      return i;
+    }
+    return badge(c, cls);
+  }
+  function badge(c, cls) {
+    const b = el("span", "face badge " + (cls || ""), initials(c.name));
+    b.style.background = badgeColour(c.name);
+    b.setAttribute("aria-hidden", "true");
+    return b;
+  }
+
   setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString("en-NZ", { hour: "2-digit", minute: "2-digit", hour12: false }); }, 1000);
 
   let B = null, picking = null, busy = false, editing = false;
@@ -51,7 +79,9 @@
       const has = holderOf(c.id);
       const b = el("button", "name" + (has ? " has" : ""));
       b.type = "button";
-      b.append(el("b", null, c.name), el("small", null, has ? `has ${has.short}` : "no radio"));
+      const txt = el("span", "who");
+      txt.append(el("b", null, c.name), el("small", null, has ? `has ${has.short}` : "no radio"));
+      b.append(face(c), txt);
       b.onclick = () => openSheet(c);
       names.appendChild(b);
     }
@@ -133,7 +163,7 @@
   function renderSheet() {
     const c = B.crew.find((x) => x.id === picking.id);
     if (!c) return closeSheet();
-    $("sheet-title").textContent = c.name;
+    $("sheet-title").replaceChildren(face(c, "sm"), document.createTextNode(c.name));
     const mine = holderOf(c.id);
     $("mine").hidden = !mine;
     if (mine) {
@@ -185,12 +215,67 @@
   }
   $("done").onclick = () => ($("done").hidden = true);
 
+  // ---- photos ---------------------------------------------------------------------------------------
+  const CAMERA = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg>';
+  const PHOTO_PX = 240;             // shown at 48 px, so sharp on any tablet
+  // One file picker for the whole page: the People list is redrawn every few seconds, and a picker
+  // that belonged to a redrawn row would lose its answer.
+  const picker = el("input"); picker.type = "file"; picker.accept = "image/*"; picker.hidden = true;
+  document.body.appendChild(picker);
+  let photoFor = null;
+  function choosePhoto(c) { photoFor = c; picker.value = ""; editing = true; picker.click(); setTimeout(() => (editing = false), 1500); }
+  picker.onchange = async () => {
+    const f = picker.files && picker.files[0], c = photoFor;
+    if (!f || !c) return;
+    try {
+      const b64 = await squarePhoto(f);
+      await post(`/api/radios/crew/${c.id}/photo`, { image: b64 });
+      toast(`Photo saved for ${c.name}`);
+      load();
+    } catch (e) { toast(e.message || "That picture couldn't be used", true); }
+  };
+  // Crop the middle square, scale it down, and hand back a small JPEG as base64.
+  async function squarePhoto(file) {
+    let src;
+    try { src = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+    catch (e) {
+      src = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error("That file isn't a picture this browser can open")); i.src = URL.createObjectURL(file); });
+    }
+    const w = src.width || src.naturalWidth, h = src.height || src.naturalHeight;
+    if (!w || !h) throw new Error("That file isn't a picture this browser can open");
+    const side = Math.min(w, h), sx = (w - side) / 2, sy = Math.max(0, (h - side) * 0.35);   // faces sit above the middle
+    const cv = document.createElement("canvas"); cv.width = cv.height = PHOTO_PX;
+    const g = cv.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, PHOTO_PX, PHOTO_PX);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(src, sx, sy, side, side, 0, 0, PHOTO_PX, PHOTO_PX);
+    for (const quality of [0.85, 0.7, 0.5]) {
+      const url = cv.toDataURL("image/jpeg", quality);
+      const b64 = url.slice(url.indexOf(",") + 1);
+      if (b64.length * 0.75 <= 48 * 1024) return b64;
+    }
+    throw new Error("That picture couldn't be made small enough");
+  }
+
   // ---- people ---------------------------------------------------------------------------------------
   function renderPeople() {
     const ul = $("people"); ul.replaceChildren();
     for (const c of B.crew) {
       const li = el("li");
-      li.appendChild(el("span", null, c.name));
+      li.append(face(c, "sm"), el("span", null, c.name));
+      const cam = el("button", "cam"); cam.type = "button";
+      cam.innerHTML = CAMERA;
+      cam.title = cam.ariaLabel = c.photo ? `Change ${c.name}'s photo` : `Add a photo of ${c.name}`;
+      cam.onclick = () => choosePhoto(c);
+      li.appendChild(cam);
+      if (c.photo) {
+        const np = el("button", null, "No photo"); np.type = "button"; np.title = `Remove ${c.name}'s photo`;
+        np.onclick = async () => {
+          if (!confirm(`Remove ${c.name}'s photo?`)) return;
+          try { await api(`/api/radios/crew/${c.id}/photo`, { method: "DELETE" }); load(); } catch (e) { toast(e.message, true); }
+        };
+        li.appendChild(np);
+      }
       const ren = el("button", null, "Rename"); ren.type = "button";
       ren.onclick = async () => {
         const n = prompt("New name", c.name);

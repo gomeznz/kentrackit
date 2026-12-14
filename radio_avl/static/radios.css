@@ -35,7 +35,16 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: v
 /* names */
 .names { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
 .name { text-align: left; background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 12px;
-        padding: 16px 16px; min-height: 74px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+        padding: 14px 14px; min-height: 74px; display: flex; flex-direction: row; align-items: center; gap: 12px; }
+.name .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.name b { overflow-wrap: anywhere; }
+/* a person's photo, or their initials */
+.face { width: 48px; height: 48px; border-radius: 50%; flex: none; object-fit: cover; background: var(--line); display: inline-block; }
+.face.badge { display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 18px;
+              letter-spacing: .02em; line-height: 1; user-select: none; }
+.face.sm { width: 32px; height: 32px; }
+.face.badge.sm { font-size: 13px; }
+.sheet-head h2 { display: flex; align-items: center; gap: 10px; }
 .name:hover, .name:focus-visible { border-color: var(--accent); outline: none; }
 .name b { font-size: 19px; font-weight: 650; }
 .name small { color: var(--muted); font-size: 13px; }
@@ -89,11 +98,13 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: v
 .row { display: flex; gap: 8px; }
 .row input { flex: 1; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--ink); }
 .row button, .people button { background: var(--accent); color: #fff; border: 0; border-radius: 9px; padding: 10px 16px; font-weight: 600; }
-.people { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
+.people { list-style: none; padding: 0; margin: 12px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 6px; }
 .people li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px 6px 12px; }
-.people li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people li span:not(.face) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .people button { padding: 5px 10px; font-size: 13px; background: transparent; color: var(--muted); border: 1px solid var(--line); }
 .people button.rm:hover { color: var(--busy); border-color: var(--busy); }
+.people button.cam { padding: 5px 8px; display: inline-flex; align-items: center; }
+.people button.cam:hover { color: var(--accent); border-color: var(--accent); }
 
 /* history */
 .log { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 6px; }

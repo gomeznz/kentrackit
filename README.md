@@ -237,6 +237,10 @@ else has hands it over. Every sign-out is kept (Radios page, last 7 days, with a
   sign-out* under the company's **Manage** on `/hub`.
 - **The crew list** is on the Radios page (administrators and dispatchers). The people don't need
   KenTrackIt logins.
+- **Photos:** the camera button beside a name under People adds a photo of that person. The browser
+  crops it square and scales it to 240 px before it is sent, so phone photos are fine. Anyone
+  without a photo gets a badge with their initials (Corey D → CD). The station tablet shows the
+  photos but can't change them.
 - **Status tags:** administrators and dispatchers can set a radio to *Out of service* (or any tag you
   define, with a note such as "battery fault") from the board; a tagged radio can't be signed out
   until it's set back to *Available*. The tags and the *Free* / *Assigned* wording are customisable.
