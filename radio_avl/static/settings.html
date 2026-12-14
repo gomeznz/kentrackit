@@ -21,6 +21,12 @@
   <div id="warn" class="banner" hidden></div>
   <div id="toast" class="toast" hidden></div>
 
+  <!-- One section at a time: the list on the left (a drop-down on a phone) is built from the sections below. -->
+  <div class="tab-layout">
+  <nav class="tab-nav" id="tab-nav" aria-label="Settings sections"></nav>
+  <label class="tab-pick">Section <select id="tab-pick" aria-label="Settings section"></select></label>
+  <div class="tab-body" id="tab-body">
+
   <!-- Radio -->
   <!-- Hosted service: where this company's radio data comes from -->
   <section class="card hosted-only" id="gw-card">
@@ -667,6 +673,8 @@
     </div>
     <div class="actions box-only"><button type="button" id="restart" class="danger">Restart service</button></div>
   </section>
+  </div>
+  </div>
 </div>
 <script src="/static/common.js"></script>
 <script src="/static/vendor/leaflet.js"></script>

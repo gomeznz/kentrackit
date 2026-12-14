@@ -2,6 +2,24 @@
   "_help": "Newest release first. Each user sees the releases newer than the last one they've seen, once. Add a release at the top and bump VERSION in main.py to match. An item with \"perm\" is only shown to users with that permission (e.g. settings = administrators). An item with \"only\": \"box\" or \"hosted\" is only shown on a site box or on the hosted service.",
   "releases": [
     {
+      "version": "0.17",
+      "date": "2026-12-15",
+      "title": "A tidier Settings page",
+      "items": [
+        {
+          "icon": "🗂️",
+          "title": "Settings, one section at a time",
+          "perm": "settings",
+          "text": "Settings no longer scrolls on and on. Pick a section from the list on the left (a drop-down on a phone) and only that section is shown. A dot marks a section with changes you haven't saved, and the page remembers where you were."
+        },
+        {
+          "icon": "🏷️",
+          "title": "Version on the sign-in screen",
+          "text": "The sign-in screen now shows the KenTrackIt version at the bottom left, with the phone app's version when you're in the app."
+        }
+      ]
+    },
+    {
       "version": "0.16",
       "date": "2026-12-14",
       "title": "Details at a glance on the map",

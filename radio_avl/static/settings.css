@@ -1,6 +1,6 @@
 [hidden] { display: none !important; }
 body.settings { display: block; overflow-y: auto; height: auto; min-height: 100%; }
-.page { max-width: 760px; margin: 0 auto; padding: 16px 16px 60px; }
+.page { max-width: 1040px; margin: 0 auto; padding: 16px 16px 60px; }
 .top { display: flex; align-items: baseline; gap: 16px; padding: 8px 0 16px; }
 .top h1 { font-size: 20px; }
 .back { color: var(--accent); text-decoration: none; font-weight: 550; }
@@ -87,3 +87,27 @@ table.bill-lines tr.sum td { font-weight: 650; }
                 border-radius: 8px; padding: 10px 14px; user-select: all; }
 .code-input { font: 20px var(--mono); letter-spacing: .2em; width: 9em; }
 p.err { color: var(--busy); }
+
+/* one section at a time: a list of sections on the left, a drop-down on a narrow screen */
+.tab-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 20px; align-items: start; }
+.tab-body { min-width: 0; max-width: 760px; }
+.tab-nav { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 2px; max-height: calc(100vh - 24px); overflow-y: auto;
+           padding: 10px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.tab-group { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 10px 10px 4px; }
+.tab-group:first-child { padding-top: 2px; }
+.tab-nav button { text-align: left; border: 0; background: none; color: var(--ink); padding: 7px 10px; border-radius: 7px; font-size: 13.5px;
+                  cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tab-nav button:hover { background: var(--bg); }
+.tab-nav button.on { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--accent); font-weight: 650; }
+.tab-nav button.dirty::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--stale); flex: none; }
+.tab-pick { display: none; font-weight: 550; font-size: 13px; margin-bottom: 14px; }
+.tab-pick select { display: block; width: 100%; margin-top: 4px; font-size: 15px; padding: 9px 10px; }
+.card.tab-off { display: none !important; }
+/* until the list is built, show nothing rather than every section at once */
+body.settings:not(.tabs-ready) .tab-layout { visibility: hidden; }
+@media (max-width: 860px) {
+  .tab-layout { display: block; }
+  .tab-nav { display: none; }
+  .tab-pick { display: block; }
+}
+@media print { .tab-nav, .tab-pick { display: none; } .card.tab-off { display: block !important; } .tab-layout { display: block; } }

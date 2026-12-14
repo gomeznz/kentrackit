@@ -583,6 +583,7 @@
         const r = await post("/api/settings", patch);
         S = r.settings;
         toast(["Saved.", ...r.notes].join(" "));
+        form.dispatchEvent(new CustomEvent("kt-saved"));
         if (section === "web" && S.web.port !== oldPort) {
           setTimeout(() => { const u = new URL(location.href); u.port = S.web.port; location.href = u.href; }, 2500);
           return;
@@ -765,6 +766,83 @@
   $("cap-stop").onclick = async () => { await post("/api/captures/stop", {}); toast("Capture stopped"); loadCaptures(); };
   setInterval(() => { if (!$("cap-stop").hidden) loadCaptures(); }, 5000);
 
+  // ---- one section at a time ---------------------------------------------------------
+  // Every section stays on the page (so nothing typed is lost when switching); only the chosen
+  // one is shown. The list is built from the sections this system actually has: a hosted company
+  // doesn't see the box's radio settings, and so on.
+  const GROUPS = [
+    ["Radio link", ["Gateway", "Radio connection", "Hosted service", "Polling"]],
+    ["Company", ["Billing", "Web access", "Users", "Audit log"]],
+    ["Map", ["Map", "Display"]],
+    ["Alerts and reports", ["Alerts", "Status messages", "Trip reports"]],
+    ["Radios", ["Units", "Radio sign-out"]],
+    ["Voice", ["Voice recording", "Dispatch console"]],
+    ["Phones", ["Phone app", "iPhone alerts"]],
+    ["System", ["Front-panel display", "History and data", "Diagnostics", "System"]],
+  ];
+  const tabCards = [...document.querySelectorAll("#tab-body > .card")].map((card) => {
+    const name = card.querySelector("h2").textContent.split(":")[0].trim();
+    return { card, name, slug: name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), dirty: false };
+  });
+  const tabAvailable = (t) => !t.card.hidden
+    && !(t.card.classList.contains("box-only") && document.body.classList.contains("hosted"))
+    && !(t.card.classList.contains("hosted-only") && !document.body.classList.contains("hosted"));
+  let tabNow = null;
+  function showTab(slug, keepHash) {
+    const open = tabCards.filter(tabAvailable);
+    const t = open.find((x) => x.slug === slug) || open.find((x) => x.slug === tabNow) || open[0];
+    if (!t) return;
+    tabNow = t.slug;
+    for (const x of tabCards) x.card.classList.toggle("tab-off", x !== t);
+    for (const b of $("tab-nav").querySelectorAll("button")) {
+      const on = b.dataset.slug === t.slug;
+      b.classList.toggle("on", on); if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    }
+    $("tab-pick").value = t.slug;
+    if (!keepHash && location.hash.slice(1) !== t.slug) history.replaceState(null, "", "#" + t.slug);
+    try { localStorage.setItem("kt.settings-tab", t.slug); } catch (e) { /* private mode */ }
+    if (t.name === "Map") setTimeout(() => mini.invalidateSize(), 0);      // a map drawn while hidden has no size
+  }
+  function buildTabs() {
+    const open = tabCards.filter(tabAvailable);
+    const nav = $("tab-nav"), pick = $("tab-pick");
+    nav.replaceChildren(); pick.replaceChildren();
+    const groups = GROUPS.map(([title, names]) => [title, names.map((n) => open.find((t) => t.name === n)).filter(Boolean)]);
+    const rest = open.filter((t) => !GROUPS.some(([, names]) => names.includes(t.name)));
+    if (rest.length) groups.push(["More", rest]);
+    for (const [title, list] of groups) {
+      if (!list.length) continue;
+      const h = document.createElement("div"); h.className = "tab-group"; h.textContent = title; nav.appendChild(h);
+      const og = document.createElement("optgroup"); og.label = title; pick.appendChild(og);
+      for (const t of list) {
+        const b = document.createElement("button"); b.type = "button"; b.dataset.slug = t.slug;
+        b.textContent = t.name; if (t.dirty) b.classList.add("dirty");
+        b.title = t.dirty ? "Changes here haven't been saved" : "";
+        b.onclick = () => { showTab(t.slug); window.scrollTo({ top: 0 }); };
+        nav.appendChild(b);
+        const o = document.createElement("option"); o.value = t.slug; o.textContent = t.name + (t.dirty ? " •" : ""); og.appendChild(o);
+      }
+    }
+    showTab(tabNow, true);
+  }
+  $("tab-pick").onchange = () => showTab($("tab-pick").value);
+  window.addEventListener("hashchange", () => showTab(location.hash.slice(1), true));
+  // a dot on a section with changes that haven't been saved
+  for (const t of tabCards) {
+    if (!t.card.matches("form[data-section]")) continue;
+    const mark = (d) => { if (t.dirty !== d) { t.dirty = d; buildTabs(); } };
+    t.card.addEventListener("input", () => mark(true));
+    t.card.addEventListener("change", () => mark(true));
+    t.card.addEventListener("kt-saved", () => mark(false));
+  }
+  window.addEventListener("beforeunload", (ev) => { if (tabCards.some((t) => t.dirty && tabAvailable(t))) ev.preventDefault(); });
+  // sections come and go (billing loads late, hosted or not is known once settings arrive)
+  let tabsDue = null;
+  new MutationObserver(() => { clearTimeout(tabsDue); tabsDue = setTimeout(buildTabs, 30); })
+    .observe(document.body, { attributes: true, attributeFilter: ["hidden", "class"], subtree: false });
+  for (const t of tabCards) new MutationObserver(() => { clearTimeout(tabsDue); tabsDue = setTimeout(buildTabs, 30); })
+    .observe(t.card, { attributes: true, attributeFilter: ["hidden"] });
+
   // ---- load ----------------------------------------------------------------------
   function fillAll() { document.body.classList.toggle("hosted", !!S.hosted); fillUplink(); fillSerial(); fillWeb(); fillMap(); fillDisplay(); fillVoice(); fillConsole(); fillMobile(); fillStatuses(); fillRadios(); fillPush(); fillLcd(); fillPolling(); fillAlerts(); fillData(); fillStatus(); }
   async function refresh() {
@@ -775,6 +853,11 @@
   try { LCDI = await api("/api/lcd"); } catch (e) { /* older server */ }
   try { CON = await api("/api/console/devices"); } catch (e) { /* older server */ }
   fillAll();
+  for (const t of tabCards) t.dirty = false;        // filling the forms in isn't a change
+  { let last = ""; try { last = localStorage.getItem("kt.settings-tab") || ""; } catch (e) { /* private mode */ }
+    tabNow = location.hash.slice(1) || last; }
+  buildTabs();
+  document.body.classList.add("tabs-ready");
   fillUnits();
   ME = await api("/api/me");
   $("me-link").textContent = (ME.display_name || ME.username) + " ▾";
