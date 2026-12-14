@@ -441,3 +441,14 @@ def test_sign_in_ignores_a_leftover_cookie():
         assert c("POST", "/api/login", {"username": "nobody", "password": "password123"}, {"Cookie": f"{web.COOKIE}=gone~x"})[0] == 401
     finally:
         srv.shutdown()
+
+
+def test_sign_in_page_is_told_the_version():
+    """The sign-in screen shows the server's version before anyone signs in."""
+    from radio_avl.main import App
+    hub, srv, base, asi = make_hub()
+    try:
+        s = Client(base)("GET", "/api/auth-status")[1]
+        assert s["version"] == App.VERSION and s["hosted"] is True and s["setup"] is False
+    finally:
+        srv.shutdown()

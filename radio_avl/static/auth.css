@@ -36,3 +36,8 @@ body.auth { display: flex; align-items: center; justify-content: center; min-hei
          pointer-events: none; user-select: none; -webkit-user-drag: none; animation: rise .7s .15s cubic-bezier(.2,.8,.2,1) both; }
 @media (max-width: 760px) { .maker { width: 96px; right: 14px; bottom: 12px; } }
 @media (max-height: 700px) and (max-width: 760px), (max-height: 520px) { .maker { display: none; } }
+/* version numbers, bottom left of the sign-in screen */
+.versions { position: fixed; left: 22px; bottom: 18px; z-index: 1; font-size: 12px; line-height: 1.5; color: rgba(214, 232, 240, 0.6);
+            font-variant-numeric: tabular-nums; pointer-events: none; user-select: none; }
+@media (max-width: 760px) { .versions { left: 14px; bottom: 12px; font-size: 11px; } }
+@media (max-height: 700px) and (max-width: 760px), (max-height: 520px) { .versions { display: none; } }

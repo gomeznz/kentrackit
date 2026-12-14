@@ -966,7 +966,7 @@ def make_hub_handler(hub):
                 if p in ("/login", "/login/"):
                     return self._static("login.html")
                 if p == "/api/auth-status":
-                    return self._json({"title": hub.title(), "setup": False})
+                    return self._json({"title": hub.title(), "setup": False, "version": hub.VERSION, "hosted": True})
                 if p in ("/setup", "/setup/"):
                     return self._redirect("/login")
                 if p.startswith(("/api/", "/tiles/", "/app/")):

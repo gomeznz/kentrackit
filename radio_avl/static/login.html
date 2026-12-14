@@ -28,6 +28,7 @@
   </form>
   <p class="small">Use "keep me signed in" on dispatch and wall-display screens only.</p>
 </main>
+<div class="versions" id="ver" aria-label="Versions"></div>
 <img src="/static/asi-logo-on-dark.png" alt="Advanced Systems Integration Ltd" class="maker" width="180" height="125">
 <script src="/static/wallpaper.js"></script>
 <script>
@@ -40,6 +41,12 @@ KTWallpaper(document.getElementById("wall")).morseKey(document.querySelector(".b
     if (s.setup) location.href = "/setup";
     if (s.title && s.title !== "KenTrackIt") $("a-title").textContent = s.title;
     document.title = "Sign in · " + (s.title || "KenTrackIt");
+    // bottom left: the server's version, and the phone app's when this page is inside it
+    const lines = [];
+    if (s.version) lines.push((s.hosted ? "Hub " : "KenTrackIt ") + s.version);
+    const app = /KenTrackItApp\/([\w.]+) \((Android|iOS)/.exec(navigator.userAgent);
+    if (app) lines.push(`${app[2] === "iOS" ? "iPhone" : "Android"} app ${app[1]}`);
+    $("ver").replaceChildren(...lines.map((t) => { const d = document.createElement("div"); d.textContent = t; return d; }));
   } catch (e) { /* offline */ }
   $("f").onsubmit = async (ev) => {
     ev.preventDefault();

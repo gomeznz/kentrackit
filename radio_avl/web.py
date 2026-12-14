@@ -559,7 +559,8 @@ def make_handler(app):
 
             # identity
             if p == "/api/auth-status":
-                return self._json({"title": cfg["web"]["title"], "setup": app.auth.needs_setup()})
+                return self._json({"title": cfg["web"]["title"], "setup": app.auth.needs_setup(),
+                                   "version": app.VERSION, "hosted": bool(app.hosted)})
             if p == "/api/me":
                 return self._json(app.auth.public(self.user))
             if p == "/api/whatsnew":
