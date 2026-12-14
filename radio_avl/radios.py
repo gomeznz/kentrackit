@@ -249,9 +249,19 @@ class Radios:
         s = self.open_signouts().get(unit_id)
         if not s:
             return alias
-        with self.lock, self.db:
-            self.db.execute("UPDATE radio_signouts SET base_alias=? WHERE id=?", (alias or "", s["id"]))
-        return display_name(s["name"], unit_id)
+        shown = display_name(s["name"], unit_id)
+        # Saved with the holder's name still in the box (say, only the colour was changed): that
+        # isn't a new name for the radio, so its own name stays as it was.
+        if (alias or "").strip() != shown:
+            with self.lock, self.db:
+                self.db.execute("UPDATE radio_signouts SET base_alias=? WHERE id=?", ((alias or "").strip(), s["id"]))
+        return shown
+
+    def own_names(self):
+        """{unit: {"own_name", "signed_out_to"}} for radios that are out, so Settings can show
+        and edit the radio's own name instead of its holder's."""
+        return {uid: {"own_name": s["base_alias"] or "", "signed_out_to": s["name"]}
+                for uid, s in self.open_signouts().items()}
 
     def tick(self):
         """End-of-shift return, from housekeeping."""

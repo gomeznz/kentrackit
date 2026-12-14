@@ -440,7 +440,14 @@
       const tr = document.createElement("tr");
       const id = document.createElement("td"); id.className = "id"; id.textContent = u.id;
       const nm = document.createElement("td"); const ni = document.createElement("input");
-      ni.value = u.alias || ""; ni.placeholder = "Unit " + u.id.replace(/^[A-Za-z]*0*/, ""); ni.maxLength = 40; nm.appendChild(ni);
+      // A signed-out radio shows its own name here, not its holder's: that's the name being edited.
+      const out = u.signed_out_to != null;
+      ni.value = (out ? u.own_name : u.alias) || ""; ni.placeholder = "Unit " + u.id.replace(/^[A-Za-z]*0*/, ""); ni.maxLength = 40; nm.appendChild(ni);
+      if (out) {
+        const h = document.createElement("div"); h.className = "hint";
+        h.textContent = `Signed out to ${u.signed_out_to}. This is the radio's own name, used when it's returned.`;
+        nm.appendChild(h);
+      }
       const cl = document.createElement("td"); const ci = document.createElement("input");
       ci.type = "color"; ci.value = u.colour || autoColour(u.id); cl.appendChild(ci);
       const ls = document.createElement("td"); ls.textContent = when(u.last_seen);

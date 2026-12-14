@@ -64,6 +64,9 @@ def test_rename_and_remove_while_out(box):
     app.radios.sign_out("U00003", alex, "test")
     # an administrator renames the radio while it's out: it shows when the radio comes back
     assert app.radios.renamed("U00003", "Truck 3") == "Alex (0003)"
+    # saving with the holder's name still in the box doesn't make that the radio's own name
+    assert app.radios.renamed("U00003", "Alex (0003)") == "Alex (0003)"
+    assert app.radios.own_names()["U00003"] == {"own_name": "Truck 3", "signed_out_to": "Alex"}
     app.radios.save_crew({"name": "Alex Gordon"}, alex)
     assert alias(app, "U00003") == "Alex Gordon (0003)"
     app.radios.remove_crew(alex, "test")

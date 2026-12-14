@@ -572,7 +572,8 @@ def make_handler(app):
                 })
             if p == "/api/units":
                 zones = app.alerts.unit_fences()
-                return self._json([dict(x, state={"fences": zones.get(x["id"], [])})
+                out = app.radios.own_names()
+                return self._json([dict(x, state={"fences": zones.get(x["id"], [])}, **out.get(x["id"], {}))
                                    for x in app.store.units() if self._sees(x["id"])])
             if p == "/api/track":
                 unit = qs.get("unit", [""])[0]
