@@ -772,6 +772,32 @@ def make_handler(app):
                     return
                 rows = app.store.events(2000)
                 return self._json([e for e in rows if e["kind"] in ("audit", "settings")][:int(qs.get("limit", [300])[0])])
+            if p in ("/api/log", "/api/log.csv"):
+                # Settings > Logging: everything recorded, filtered by category and text
+                if not self._need("users"):
+                    return
+                from . import logs
+                cats = [c for c in ",".join(qs.get("cats", [])).split(",") if c]
+                text = qs.get("q", [""])[0][:80]
+                try:
+                    before = int(qs["before"][0]) if qs.get("before") else None
+                    limit = max(1, min(int(qs.get("limit", [100])[0]), 500))
+                except ValueError:
+                    return self._json({"error": "Bad paging"}, 400)
+                if p.endswith(".csv"):
+                    rows, _ = logs.page(app.store, cats, text, None, 5000, scan=200000)
+                    labels = dict(logs.CATEGORIES)
+                    out = io.StringIO()
+                    w = _SafeCSV(out)
+                    w.writerow(["time", "category", "unit_id", "entry"])
+                    for r in rows:
+                        w.writerow([time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(r["t"])), labels[r["cat"]], r["unit"] or "", r["text"]])
+                    app.auth.audit(self.user, "exported the log")
+                    return self._send(200, out.getvalue(), "text/csv; charset=utf-8",
+                                      {"Content-Disposition": 'attachment; filename="kentrackit-log.csv"'})
+                rows, more = logs.page(app.store, cats, text, before, limit)
+                return self._json({"rows": rows, "more": more,
+                                   "categories": [{"id": c, "label": l} for c, l in logs.CATEGORIES]})
             self._send(404, "Not found", "text/plain")
 
         def do_POST(self):

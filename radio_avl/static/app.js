@@ -789,11 +789,27 @@
   setInterval(() => { if (wall && !following && Date.now() - lastUserMove > 120000) fitAll(); }, 60000);
 
   // ---- activity log ----------------------------------------------------
+  // The panel folds away to give the lists above it more room. Folded, it counts what came in.
+  let logFolded = false, logUnseen = 0, logLive = false;
+  try { logFolded = localStorage.getItem("kt.activity") === "folded"; } catch (e) { /* private mode */ }
+  function drawFold() {
+    $("log-sec").classList.toggle("folded", logFolded);
+    $("log-fold").setAttribute("aria-expanded", String(!logFolded));
+    $("log-new").hidden = !(logFolded && logUnseen);
+    $("log-new").textContent = logUnseen > 99 ? "99+" : String(logUnseen);
+  }
+  $("log-fold").onclick = () => {
+    logFolded = !logFolded; logUnseen = 0;
+    try { localStorage.setItem("kt.activity", logFolded ? "folded" : "open"); } catch (e) { /* private mode */ }
+    drawFold();
+  };
+  drawFold();
   function logLine(t, text) {
     const li = el("li");
     li.append(el("time", null, clock(t)), el("span", null, text));
     const ul = $("log"); ul.prepend(li);
     while (ul.children.length > 60) ul.lastChild.remove();
+    if (logFolded && logLive) { logUnseen++; drawFold(); }
   }
 
   // ---- initial load ----------------------------------------------------
@@ -805,6 +821,7 @@
   const withPos = [...units.values()].filter((e) => e.marker);
   if (withPos.length) { fitAll(); fitted = true; }
   for (const ev of ev0.reverse()) logLine(ev.rx_time, (ev.unit_id ? ev.unit_id + ": " : "") + ev.detail);
+  logLive = true;      // from here on, entries are new ones
   setTrails(trailsOn);
   loadBoard();
   if (new URLSearchParams(location.search).get("wall") === "1") setWall(true, false);

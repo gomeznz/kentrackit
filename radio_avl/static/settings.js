@@ -739,19 +739,70 @@
     } catch (e) { toast(e.message, true); }
   };
 
-  let auditLimit = 30;
-  async function loadAudit() {
-    const rows = await api("/api/audit?limit=" + auditLimit);
-    const ul = $("audit"); ul.replaceChildren();
-    for (const r of rows) {
-      const li = document.createElement("li");
-      const t = document.createElement("time"); t.textContent = when(r.rx_time);
-      const d = document.createElement("span"); d.textContent = r.detail;
-      li.append(t, d); ul.appendChild(li);
+  // ---- logging: everything recorded, filtered by kind --------------------------------------------
+  const LOGKEY = "kt.log-cats";
+  let logCats = null, logAll = [], logRows = [], logMore = false, logSeq = 0, logTimer = null;
+  const logQuery = (before) => {
+    const q = new URLSearchParams();
+    if (logCats.size < logAll.length) q.set("cats", [...logCats].join(","));
+    if ($("log-q").value.trim()) q.set("q", $("log-q").value.trim());
+    if (before) q.set("before", before);
+    return q;
+  };
+  function drawLogFilters() {
+    const box = $("log-cats"); box.replaceChildren();
+    for (const c of logAll) {
+      const lab = document.createElement("label"); lab.className = "chip cat-" + c.id + (logCats.has(c.id) ? " on" : "");
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = logCats.has(c.id);
+      cb.onchange = () => {
+        if (cb.checked) logCats.add(c.id); else logCats.delete(c.id);
+        try { localStorage.setItem(LOGKEY, JSON.stringify([...logCats])); } catch (e) { /* private mode */ }
+        drawLogFilters(); loadAudit();
+      };
+      lab.append(cb, document.createTextNode(c.label)); box.appendChild(lab);
     }
-    $("audit-more").hidden = rows.length < auditLimit;
+    $("log-all").hidden = logCats.size === logAll.length;
   }
-  $("audit-more").onclick = () => { auditLimit += 100; loadAudit(); };
+  function drawLog() {
+    const ul = $("log-rows"); ul.replaceChildren();
+    const label = Object.fromEntries(logAll.map((c) => [c.id, c.label]));
+    for (const r of logRows) {
+      const li = document.createElement("li");
+      const t = document.createElement("time"); t.textContent = when(r.t);
+      const k = document.createElement("span"); k.className = "tag cat-" + r.cat; k.textContent = label[r.cat] || r.cat;
+      const d = document.createElement("span"); d.className = "what"; d.textContent = (r.unit ? r.unit + ": " : "") + r.text;
+      li.append(t, k, d); ul.appendChild(li);
+    }
+    $("log-empty").hidden = logRows.length > 0;
+    $("log-more").hidden = !logMore;
+    $("log-csv").href = "/api/log.csv?" + logQuery();
+  }
+  async function loadAudit(older) {
+    const seq = ++logSeq;       // a newer request (another filter ticked) makes this one's answer stale
+    try {
+      if (!logAll.length) {       // the first call also says which kinds there are
+        const first = await api("/api/log?limit=1");
+        logAll = first.categories;
+        let saved = null; try { saved = JSON.parse(localStorage.getItem(LOGKEY) || "null"); } catch (e) { /* start with all */ }
+        logCats = new Set((saved || logAll.map((c) => c.id)).filter((id) => logAll.some((c) => c.id === id)));
+        drawLogFilters();
+      }
+      if (!logCats.size) { logRows = []; logMore = false; return drawLog(); }
+      const before = older && logRows.length ? logRows[logRows.length - 1].id : null;
+      const q = logQuery(before); q.set("limit", 100);
+      const r = await api("/api/log?" + q);
+      if (seq !== logSeq) return;
+      logRows = older ? logRows.concat(r.rows) : r.rows; logMore = r.more;
+      drawLog();
+    } catch (e) { toast(e.message, true); }
+  }
+  $("log-more").onclick = () => loadAudit(true);
+  $("log-all").onclick = () => {
+    logCats = new Set(logAll.map((c) => c.id));
+    try { localStorage.removeItem(LOGKEY); } catch (e) { /* private mode */ }
+    drawLogFilters(); loadAudit();
+  };
+  $("log-q").oninput = () => { clearTimeout(logTimer); logTimer = setTimeout(() => loadAudit(), 300); };
 
   // ---- raw serial capture -----------------------------------------------------------
   async function loadCaptures() {
@@ -782,7 +833,7 @@
   // doesn't see the box's radio settings, and so on.
   const GROUPS = [
     ["Radio link", ["Gateway", "Radio connection", "Hosted service", "Polling"]],
-    ["Company", ["Billing", "Web access", "Users", "Audit log"]],
+    ["Company", ["Billing", "Web access", "Users", "Logging"]],
     ["Map", ["Map", "Display"]],
     ["Alerts and reports", ["Alerts", "Status messages", "Trip reports"]],
     ["Radios", ["Units", "Radio sign-out"]],

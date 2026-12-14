@@ -292,6 +292,14 @@ class Store:
         with self.lock:
             return [dict(r) for r in self.db.execute(q + " ORDER BY rx_time", args).fetchall()]
 
+    def events_page(self, limit=500, before_id=None):
+        """Events newest first, with their ids, optionally only those older than before_id."""
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT id, rx_time, kind, unit_id, detail FROM events WHERE id < ? ORDER BY id DESC LIMIT ?",
+                (before_id if before_id is not None else 1 << 62, limit)).fetchall()
+        return [dict(r) for r in rows]
+
     def events(self, limit=100):
         with self.lock:
             rows = self.db.execute(

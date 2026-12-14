@@ -2,6 +2,24 @@
   "_help": "Newest release first. Each user sees the releases newer than the last one they've seen, once. Add a release at the top and bump VERSION in main.py to match. An item with \"perm\" is only shown to users with that permission (e.g. settings = administrators). An item with \"only\": \"box\" or \"hosted\" is only shown on a site box or on the hosted service.",
   "releases": [
     {
+      "version": "0.19",
+      "date": "2026-12-15",
+      "title": "Logging, and a tidier side panel",
+      "items": [
+        {
+          "icon": "📜",
+          "title": "Logging in Settings",
+          "perm": "users",
+          "text": "The audit log is now Settings → Logging, and it holds everything KenTrackIt records. Tick the kinds you want: Sign-ins, Users, Settings, Alerts, Radios, Voice and System. You can search it, load older entries and export what you see as a CSV file."
+        },
+        {
+          "icon": "↕️",
+          "title": "Fold the Activity list away",
+          "text": "On the map, press the Activity heading to fold the list away and give the unit list more room. While it's folded, a number shows how many new entries have come in. Press again to open it."
+        }
+      ]
+    },
+    {
       "version": "0.18",
       "date": "2026-12-15",
       "title": "Scan to get the app",

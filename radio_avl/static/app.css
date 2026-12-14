@@ -296,3 +296,15 @@ body.wall .cov-legend { bottom: 30px; }
 .hc-row.bad .hc-v { color: #dc2626; font-weight: 700; }
 @media (prefers-color-scheme: dark) { .hc-row.ok .hc-v { color: #4ade80; } .hc-row.warn .hc-v { color: #fbbf24; } }
 body.wall .hover-card { display: none; }
+
+/* the Activity panel's heading is a button that folds the list away */
+.sec-head.fold { width: 100%; border: 0; background: none; padding: 0; margin: 0 0 8px; cursor: pointer; color: inherit; font: inherit; text-align: left;
+                 display: flex; align-items: center; gap: 8px; justify-content: flex-start; }
+.sec-head.fold h2 { margin: 0; }
+.sec-head.fold .chev { margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+                       transform: rotate(45deg); transition: transform .15s; margin-right: 4px; margin-bottom: 3px; }
+#log-sec.folded .sec-head.fold { margin-bottom: 0; }
+#log-sec.folded .sec-head.fold .chev { transform: rotate(-135deg); margin-bottom: -3px; }
+#log-sec.folded #log { display: none; }
+.fold-new { background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 7px; line-height: 1.4; }
+.sec-head.fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }

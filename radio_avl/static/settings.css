@@ -114,3 +114,24 @@ body.settings:not(.tabs-ready) .tab-layout { visibility: hidden; }
 .get-app { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .get-app > div:last-child { flex: 1; min-width: 220px; }
 .get-app .qr { margin: 0; }
+
+/* Logging: filter chips, search, and a tag on each entry */
+.log-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.log-filters .chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+                     border: 1px solid var(--line); font-size: 12.5px; font-weight: 550; color: var(--muted); user-select: none; }
+.log-filters .chip input { width: auto; margin: 0; accent-color: currentColor; }
+.log-filters .chip.on { color: var(--ink); border-color: currentColor; background: color-mix(in srgb, currentColor 9%, var(--panel)); }
+.log-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.log-tools input { flex: 1; min-width: 180px; }
+.log-tools .btn { text-decoration: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; font-size: 13px; color: var(--ink); background: var(--panel); }
+ul.log-rows { max-height: 520px; }
+ul.log-rows li { align-items: baseline; }
+ul.log-rows .tag { flex: none; width: 66px; text-align: center; font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .03em;
+                   padding: 1px 0; border-radius: 4px; border: 1px solid currentColor; }
+ul.log-rows .what { min-width: 0; overflow-wrap: anywhere; }
+.cat-logins { color: #2563eb; } .cat-users { color: #7c3aed; } .cat-settings { color: #0f766e; } .cat-alerts { color: #dc2626; }
+.cat-radios { color: #b45309; } .cat-voice { color: #be185d; } .cat-system { color: #64748b; }
+.log-filters .chip.on.cat-logins { color: #2563eb; } .log-filters .chip.on.cat-users { color: #7c3aed; }
+.log-filters .chip.on.cat-settings { color: #0f766e; } .log-filters .chip.on.cat-alerts { color: #dc2626; }
+.log-filters .chip.on.cat-radios { color: #b45309; } .log-filters .chip.on.cat-voice { color: #be185d; } .log-filters .chip.on.cat-system { color: #64748b; }
+.log-filters .chip:not(.on) { color: var(--muted); }

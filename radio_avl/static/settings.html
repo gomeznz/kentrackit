@@ -255,10 +255,18 @@
 
   <!-- Audit -->
   <section class="card">
-    <h2>Audit log</h2>
-    <p class="help">Sign-ins, failed sign-ins, settings changes, user changes and who acknowledged alerts.</p>
-    <ul id="audit" class="audit"></ul>
-    <div class="actions"><button type="button" id="audit-more">Show more</button></div>
+    <h2>Logging</h2>
+    <p class="help">Everything KenTrackIt has recorded: who signed in and what they changed, alerts, radio sign-outs
+      and status messages, and how the system itself is running. Tick the kinds you want to see.</p>
+    <div class="log-filters" id="log-cats" role="group" aria-label="Kinds of entry"></div>
+    <div class="log-tools">
+      <input id="log-q" type="search" placeholder="Find text, a username or a unit" aria-label="Find in the log">
+      <button type="button" id="log-all">Show all</button>
+      <a class="btn" id="log-csv" href="/api/log.csv">Export CSV</a>
+    </div>
+    <ul id="log-rows" class="audit log-rows"></ul>
+    <p class="help" id="log-empty" hidden>Nothing recorded matches.</p>
+    <div class="actions"><button type="button" id="log-more">Show older</button></div>
   </section>
 
   <!-- Alerts -->
