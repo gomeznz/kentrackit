@@ -31,3 +31,8 @@ body.auth { display: flex; align-items: center; justify-content: center; min-hei
 @media (max-width: 420px) { .auth-card { padding: 24px 18px 18px; } }
 .brand-mark { transition: transform .06s, box-shadow .06s; -webkit-user-drag: none; }
 .brand-mark.keyed { transform: translateY(2px) scale(.97); box-shadow: 0 4px 14px rgba(251, 191, 36, 0.55), 0 0 0 2px rgba(251, 191, 36, 0.5); }
+/* the maker's logo, bottom right of the sign-in screen; out of the way on small screens */
+.maker { position: fixed; right: 22px; bottom: 18px; z-index: 1; width: 150px; height: auto; opacity: .92;
+         pointer-events: none; user-select: none; -webkit-user-drag: none; animation: rise .7s .15s cubic-bezier(.2,.8,.2,1) both; }
+@media (max-width: 760px) { .maker { width: 96px; right: 14px; bottom: 12px; } }
+@media (max-height: 700px) and (max-width: 760px), (max-height: 520px) { .maker { display: none; } }
