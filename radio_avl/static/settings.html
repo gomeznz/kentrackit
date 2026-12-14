@@ -450,15 +450,28 @@
     <label class="check"><input type="checkbox" id="mo-track"> Let phones share their location (they show on the map as "Name (phone)")</label>
     <label>Phones report every <span class="unit-input"><input id="mo-int" type="number" min="5" max="600" required>seconds while sharing</span></label>
     <div class="actions"><button type="submit">Save</button></div>
-    <p class="help hosted-only">ASI keeps the app installer on this service up to date; phones are offered each new version.
-      Phones without the app can download it from <a href="/app/kentrackit.apk">here</a> after signing in.</p>
+    <div id="mo-get" hidden>
+      <h3>Put the app on a phone</h3>
+      <div class="get-app">
+        <div class="qr" id="mo-qr"></div>
+        <div>
+          <p class="help">Scan this with the phone's camera. It opens a page with the download and the address to type into the app.
+            No sign-in is needed to download.</p>
+          <p class="help">Or send someone this link:<br><a id="mo-link" href="/get-app"></a>
+            <button type="button" class="link" id="mo-copy">Copy</button></p>
+          <p class="help" id="mo-local" hidden>You're on a local address, so the code only works for phones on this network.
+            Open Settings from your public address to make a code that works anywhere.</p>
+        </div>
+      </div>
+    </div>
+    <p class="help hosted-only">ASI keeps the app installer on this service up to date; phones are offered each new version.</p>
     <div class="box-only">
     <h3>The app installer</h3>
     <div class="status-grid">
       <div><span class="k">On this box</span><span id="mo-apk">–</span></div>
     </div>
     <p class="help">Upload a new <code>KenTrackIt.apk</code> here and every phone is told an update is ready. Phones without
-      the app can download it from <a href="/app/kentrackit.apk" id="mo-dl">this box</a> after signing in.</p>
+      the app can <a href="/app/kentrackit.apk" id="mo-dl">download it from this box</a>.</p>
     <div class="row"><input type="file" id="mo-file" accept=".apk,application/vnd.android.package-archive">
       <button type="button" id="mo-up">Upload</button><button type="button" id="mo-rm" class="danger">Remove</button></div>
     </div>
@@ -679,6 +692,7 @@
 <script src="/static/common.js"></script>
 <script src="/static/vendor/leaflet.js"></script>
 <script src="/static/basemap.js"></script>
+<script src="/static/qrcode.js"></script>
 <script src="/static/settings.js"></script>
 </body>
 </html>

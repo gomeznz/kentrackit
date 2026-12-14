@@ -2,6 +2,19 @@
   "_help": "Newest release first. Each user sees the releases newer than the last one they've seen, once. Add a release at the top and bump VERSION in main.py to match. An item with \"perm\" is only shown to users with that permission (e.g. settings = administrators). An item with \"only\": \"box\" or \"hosted\" is only shown on a site box or on the hosted service.",
   "releases": [
     {
+      "version": "0.18",
+      "date": "2026-12-15",
+      "title": "Scan to get the app",
+      "items": [
+        {
+          "icon": "📱",
+          "title": "A QR code for the Android app",
+          "perm": "settings",
+          "text": "Settings → Phone app now shows a QR code. Scan it with a phone's camera and it opens a page with the app download and the address to type into the app. There's a link to send as well, and no sign-in is needed to download."
+        }
+      ]
+    },
+    {
       "version": "0.17",
       "date": "2026-12-15",
       "title": "A tidier Settings page",

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="/static/logo-mark.svg">
+<meta name="theme-color" content="#0b1b33">
+<title>Get the KenTrackIt app</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/auth.css">
+<style>
+  .auth-card.get { width: min(440px, 100%); }
+  .get h2 { font-size: 15px; margin: 18px 0 8px; }
+  .get ol { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.5; }
+  .get ol li { margin-bottom: 8px; }
+  .get .dl { display: block; text-align: center; text-decoration: none; margin-top: 14px; padding: 13px 16px; border-radius: 10px;
+             background: var(--accent); color: #fff; font-weight: 650; font-size: 16px; }
+  .get .addr { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+  .get .addr code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; padding: 8px 10px; border-radius: 8px; }
+  .get .qr { background: #fff; display: inline-block; padding: 6px; border-radius: 10px; line-height: 0; margin-top: 8px; }
+  .get .centre { text-align: center; }
+</style>
+</head>
+<body class="auth">
+<canvas id="wall" aria-hidden="true"></canvas>
+<main class="auth-card get">
+  <div class="brand">
+    <img src="/static/logo-mark.svg" alt="" class="brand-mark">
+    <div class="wordmark">KenTrack<i>It</i></div>
+    <div class="tagline">The app for Android</div>
+  </div>
+
+  <div id="none" hidden><p class="small intro">There's no app installer on this system yet. Ask your KenTrackIt administrator.</p></div>
+
+  <div id="android" hidden>
+    <p class="small" id="ver-line"></p>
+    <a class="dl" id="dl" href="/app/kentrackit.apk">Download for Android</a>
+    <h2>Then</h2>
+    <ol>
+      <li>Open the downloaded file to install it. Android may first ask you to allow installs from your browser.</li>
+      <li>Open KenTrackIt. When it asks for the address, enter:
+        <div class="addr"><code id="addr"></code><button type="button" id="copy">Copy</button></div></li>
+      <li>Sign in with your KenTrackIt username and password.</li>
+    </ol>
+  </div>
+
+  <div id="iphone" hidden><p class="small intro">The iPhone app isn't available here yet. Ask ASI when it will be. Until then, KenTrackIt works in Safari:
+    <a href="/">open it here</a>.</p></div>
+
+  <div id="desktop" hidden>
+    <p class="small intro">This page is for an Android phone. Scan this code with the phone's camera to open it there.</p>
+    <div class="centre"><div class="qr" id="qr"></div></div>
+    <p class="small" id="ver-line-2"></p>
+    <p class="small">Or <a href="/app/kentrackit.apk">download the installer</a> to this computer.</p>
+  </div>
+</main>
+<div class="versions" id="ver" aria-label="Version"></div>
+<img src="/static/asi-logo-on-dark.png" alt="Advanced Systems Integration Ltd" class="maker" width="180" height="125">
+<script src="/static/qrcode.js"></script>
+<script src="/static/wallpaper.js"></script>
+<script>
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  if (window.KTWallpaper) KTWallpaper($("wall"));
+  let info = { available: false };
+  try { info = await (await fetch("/api/app/info")).json(); } catch (e) { /* shown as not available */ }
+  const ua = navigator.userAgent;
+  const which = !info.available ? "none" : /Android/i.test(ua) ? "android" : /iPhone|iPad|iPod/i.test(ua) ? "iphone" : "desktop";
+  $(which).hidden = false;
+  const mb = info.size ? (info.size / 1048576).toFixed(1) + " MB" : "";
+  const line = info.available ? `Version ${info.version_name}${mb ? ", " + mb : ""}` : "";
+  $("ver-line").textContent = line; $("ver-line-2").textContent = line;
+  $("addr").textContent = location.origin;
+  $("copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(location.origin); $("copy").textContent = "Copied"; }
+    catch (e) { $("copy").textContent = "Press and hold the address"; }
+  };
+  if (which === "desktop") {
+    const qr = qrcode(0, "M"); qr.addData(location.origin + "/get-app"); qr.make();
+    $("qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: false });
+  }
+  try { const s = await (await fetch("/api/auth-status")).json();
+        if (s.version) $("ver").textContent = (s.hosted ? "Hub " : "KenTrackIt ") + s.version; } catch (e) { /* no version line */ }
+})();
+</script>
+</body>
+</html>

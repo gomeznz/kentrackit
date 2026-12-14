@@ -969,6 +969,16 @@ def make_hub_handler(hub):
                     return self._json({"title": hub.title(), "setup": False, "version": hub.VERSION, "hosted": True})
                 if p in ("/setup", "/setup/"):
                     return self._redirect("/login")
+                # getting the phone app needs no sign-in: one installer serves every company
+                if p == "/get-app":
+                    return self._static("get-app.html")
+                if p == "/api/app/info":
+                    info = hub.app_store.info()
+                    return self._json(dict(info, url="/app/kentrackit.apk", available=True) if info else {"available": False})
+                if p == "/app/kentrackit.apk":
+                    if not hub.app_store.info():
+                        return self._json({"error": "No app has been uploaded to this system"}, 404)
+                    return self._file(hub.app_store.path, "application/vnd.android.package-archive", "KenTrackIt.apk")
                 if p.startswith(("/api/", "/tiles/", "/app/")):
                     return self._json({"error": "Sign in required"}, 401)
                 return self._redirect("/login?next=" + quote(self.path, safe=""))

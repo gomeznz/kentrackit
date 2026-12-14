@@ -221,6 +221,16 @@
       const i = await api("/api/app/info");
       $("mo-apk").textContent = i.available ? `Version ${i.version_name} (build ${i.version_code}), ${bytes(i.size)}, uploaded ${new Date(i.uploaded * 1000).toLocaleDateString()}` : "No app uploaded yet";
       $("mo-rm").hidden = !i.available; $("mo-dl").hidden = !i.available;
+      // the code a phone scans to get the app: this address, plus the download page
+      $("mo-get").hidden = !i.available;
+      if (i.available) {
+        const url = location.origin + "/get-app";
+        const qr = qrcode(0, "M"); qr.addData(url); qr.make();
+        $("mo-qr").innerHTML = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: false });
+        $("mo-link").textContent = url; $("mo-link").href = url;
+        $("mo-local").hidden = !/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)|\.local$/.test(location.hostname);
+        $("mo-copy").onclick = async () => { try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch (e) { toast("Couldn't copy: select the link instead", true); } };
+      }
     } catch (e) { $("mo-apk").textContent = e.message; }
   }
   // ---- status messages -----------------------------------------------------------------------

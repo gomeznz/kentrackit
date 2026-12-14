@@ -452,3 +452,56 @@ def test_sign_in_page_is_told_the_version():
         assert s["version"] == App.VERSION and s["hosted"] is True and s["setup"] is False
     finally:
         srv.shutdown()
+
+
+def plant_app(store, data=b"PK\x03\x04 not a real installer"):
+    """Put a stand-in installer in an app store, as an upload would have."""
+    import json as _json
+    with open(store.path, "wb") as f:
+        f.write(data)
+    with open(store.meta_path, "w") as f:
+        _json.dump({"version_code": 7, "version_name": "1.0.7", "size": len(data), "sha256": "x", "uploaded": time.time()}, f)
+    return data
+
+
+def test_getting_the_phone_app_needs_no_sign_in():
+    """A new phone has no sign-in yet: the download page (where the QR code in Settings leads) and the
+    installer are open, on the hosted service and on a box. Nothing else is."""
+    hub, srv, base, asi = make_hub()
+    try:
+        add(asi, "Alpha", "alpha", "anna", "password123")
+        anon = Client(base)
+        assert anon("GET", "/api/app/info")[1] == {"available": False}
+        assert anon("GET", "/app/kentrackit.apk")[0] == 404
+        data = plant_app(hub.app_store)
+        code, page = anon("GET", "/get-app")
+        assert code == 200 and b"Download for Android" in page
+        info = anon("GET", "/api/app/info")[1]
+        assert info["available"] and info["version_name"] == "1.0.7" and info["url"] == "/app/kentrackit.apk"
+        assert anon("GET", "/app/kentrackit.apk")[1] == data
+        # still shut without a sign-in
+        assert anon("GET", "/api/units")[0] == 401 and anon("GET", "/api/settings")[0] == 401
+        assert anon("POST", "/api/app/upload", {})[0] in (401, 403, 404)
+        # and a signed-in company user gets the same installer
+        c = Client(base); c("POST", "/api/login", {"username": "anna", "password": "password123"})
+        assert c("GET", "/app/kentrackit.apk")[1] == data and c("GET", "/get-app")[0] == 200
+    finally:
+        srv.shutdown()
+
+
+def test_getting_the_phone_app_from_a_box(tmp_path):
+    from radio_avl import config as config_mod, web
+    from radio_avl.main import App
+    cfg = config_mod.merge(config_mod.DEFAULTS, {"data_dir": str(tmp_path), "web": {"host": "127.0.0.1", "port": free_port()}})
+    app = App(cfg, str(tmp_path / "config.json"), "replay")
+    app.auth.save_user({"username": "admin", "password": "password123", "role": "admin"})
+    srv = web.serve(app)
+    try:
+        anon = Client(f"http://127.0.0.1:{cfg['web']['port']}")
+        data = plant_app(app.app_store)
+        assert anon("GET", "/get-app")[0] == 200
+        assert anon("GET", "/api/app/info")[1]["available"] is True
+        assert anon("GET", "/app/kentrackit.apk")[1] == data
+        assert anon("GET", "/api/units")[0] == 401
+    finally:
+        srv.shutdown()

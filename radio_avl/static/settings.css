@@ -111,3 +111,6 @@ body.settings:not(.tabs-ready) .tab-layout { visibility: hidden; }
   .tab-pick { display: block; }
 }
 @media print { .tab-nav, .tab-pick { display: none; } .card.tab-off { display: block !important; } .tab-layout { display: block; } }
+.get-app { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.get-app > div:last-child { flex: 1; min-width: 220px; }
+.get-app .qr { margin: 0; }

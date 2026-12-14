@@ -93,7 +93,9 @@ REC_RE = re.compile(r"^/api/recordings/(\d{1,12})$")
 POLL_RE = re.compile(r"^/api/units/([A-Za-z0-9_.-]{1,32})/poll$")
 CAPTURE_RE = re.compile(r"^/api/captures/(capture_\d{8}_\d{6}\.log)$")
 COOKIE = "kt_session"
-PUBLIC = {"/login", "/login/", "/setup", "/setup/", "/api/login", "/api/setup", "/api/auth-status"}
+PUBLIC = {"/login", "/login/", "/setup", "/setup/", "/api/login", "/api/setup", "/api/auth-status",
+          # getting the phone app: a new phone has no sign-in yet, and the installer is no secret
+          "/get-app", "/api/app/info", "/app/kentrackit.apk"}
 # On the hosted service these belong to the server or the site's gateway, not a company's admins.
 HOSTED_BLOCKED = {"/api/console/devices", "/api/check-port", "/api/restart", "/api/tiles/clear",
                   "/api/setup", "/setup", "/setup/", "/api/app/upload", "/api/app", "/api/lcd"}
@@ -473,6 +475,8 @@ def make_handler(app):
                 return self._static("login.html")
             if p in ("/setup", "/setup/"):
                 return self._static("setup.html") if app.auth.needs_setup() else self._redirect("/")
+            if p == "/get-app":
+                return self._static("get-app.html")
             if p == "/":
                 return self._static("index.html")
             if p in ("/settings", "/settings/"):
