@@ -25,6 +25,7 @@
   if (!STATE.user) {
     if (window.KTWallpaper) KTWallpaper($("wall"));
     $("signin").hidden = false;
+    if (STATE.version) $("ver").textContent = "Hub " + STATE.version;
     const setup = STATE.setup;
     $("setup-intro").hidden = !setup; $("f-name-wrap").hidden = !setup;
     $("f-btn").textContent = setup ? "Create account" : "Sign in";

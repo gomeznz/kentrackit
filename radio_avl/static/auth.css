@@ -41,3 +41,5 @@ body.auth { display: flex; align-items: center; justify-content: center; min-hei
             font-variant-numeric: tabular-nums; pointer-events: none; user-select: none; }
 @media (max-width: 760px) { .versions { left: 14px; bottom: 12px; font-size: 11px; } }
 @media (max-height: 700px) and (max-width: 760px), (max-height: 520px) { .versions { display: none; } }
+/* both belong to the sign-in screen: gone once the page behind it is showing */
+body:not(.auth) > .maker, body:not(.auth) > .versions { display: none; }

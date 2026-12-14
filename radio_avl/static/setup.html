@@ -28,6 +28,8 @@
     <button type="submit" class="primary">Create account</button>
   </form>
 </main>
+<div class="versions" id="ver" aria-label="Version"></div>
+<img src="/static/asi-logo-on-dark.png" alt="Advanced Systems Integration Ltd" class="maker" width="180" height="125">
 <script src="/static/wallpaper.js"></script>
 <script>
 "use strict";
@@ -47,6 +49,11 @@ KTWallpaper(document.getElementById("wall")).morseKey(document.querySelector(".b
     } catch (e) { fail(e.message); }
   };
 })();
+</script>
+<script>
+fetch("/api/auth-status").then((r) => r.json()).then((s) => {
+  if (s.version) document.getElementById("ver").textContent = "KenTrackIt " + s.version;
+}).catch(() => {});
 </script>
 </body>
 </html>
