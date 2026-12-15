@@ -160,7 +160,7 @@ class MainActivity : Activity() {
 
     private fun handleIntent(i: Intent?) {
         if (i == null) return
-        if (i.getBooleanExtra("silence", false)) Alarm.silence(this)
+        if (i.getBooleanExtra("silence", false) && (prefs.canSilence || !Alarm.realAlarm())) Alarm.silence(this)
         if (i.getBooleanExtra("update", false)) Updater.check(this, manual = true)
         i.getStringExtra("path")?.let { if (it.startsWith("/")) web.loadUrl(prefs.server + it) }
     }

@@ -22,12 +22,20 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 
-/** An emergency on the phone: a full-screen alarm and a looping alarm sound until someone silences it. */
+/**
+ * An emergency on the phone: a full-screen alarm and a looping alarm sound.
+ *
+ * Anyone can acknowledge it from here, which stops it on every screen and phone and records their
+ * name. Only dispatchers and administrators can silence it on this phone alone ([Prefs.canSilence]);
+ * a viewer has no way to make it go quiet unrecorded.
+ */
 object Alarm {
     const val ACTION_SILENCE = "nz.co.asiltd.kentrackit.SILENCE"
+    const val ACTION_ACK = "nz.co.asiltd.kentrackit.ACK"
     private const val MAX_RING_MS = 5 * 60 * 1000L
 
     private var player: MediaPlayer? = null
@@ -47,13 +55,19 @@ object Alarm {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        // the test alarm (id 0) has nothing on the server to acknowledge, so anyone can silence that one
+        val canSilence = alertId == 0 || Prefs(app).canSilence
         val open = PendingIntent.getActivity(
-            app, 0, Intent(app, MainActivity::class.java).putExtra("silence", true)
+            app, if (canSilence) 0 else 2, Intent(app, MainActivity::class.java).putExtra("silence", canSilence)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val silence = PendingIntent.getBroadcast(
             app, 1, Intent(app, AlarmReceiver::class.java).setAction(ACTION_SILENCE),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val ack = PendingIntent.getBroadcast(
+            app, 2000 + alertId, Intent(app, AlarmReceiver::class.java).setAction(ACTION_ACK).putExtra("id", alertId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = NotificationCompat.Builder(app, Channels.EMERGENCY)
@@ -68,8 +82,11 @@ object Alarm {
             .setFullScreenIntent(full, true)
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(0, "Silence", silence)
-            .addAction(0, "Open map", open)
+            .apply {
+                if (alertId != 0) addAction(0, "Acknowledge", ack)
+                if (canSilence) addAction(0, "Silence", silence)
+                addAction(0, "Open map", open)
+            }
             .build()
         try {
             NotificationManagerCompat.from(app).notify(noteId(alertId), n)
@@ -121,6 +138,26 @@ object Alarm {
         active -= 0
     }
 
+    /**
+     * Acknowledge the emergency on KenTrackIt as this person. That stops the alarm everywhere, this
+     * phone included, and is recorded against their name. [done] hears whether it worked.
+     */
+    fun acknowledge(ctx: Context, alertId: Int, done: (Boolean) -> Unit = {}) {
+        val app = ctx.applicationContext
+        Thread({
+            val ok = try {
+                Api.request(app, "POST", "/api/alerts/$alertId/ack", "{\"note\":\"Emergency acknowledged on a phone\"}").code == 200
+            } catch (e: Exception) {
+                false
+            }
+            if (ok) acknowledged(app, alertId)
+            main.post {
+                if (!ok) Toast.makeText(app, "Couldn't acknowledge. Open the map and try there.", Toast.LENGTH_LONG).show()
+                done(ok)
+            }
+        }, "kt-ack").start()
+    }
+
     /** The emergency was acknowledged on KenTrackIt (by anyone): take it off this phone. */
     @Synchronized
     fun acknowledged(ctx: Context, alertId: Int) {
@@ -129,13 +166,24 @@ object Alarm {
         if (active.isEmpty()) silence(ctx)
     }
 
+    /** Is a real emergency ringing (not just the test alarm)? */
+    @Synchronized
+    fun realAlarm(): Boolean = active.any { it != 0 }
+
     @Suppress("DEPRECATION")
     private fun vibrator(ctx: Context): Vibrator? = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
 }
 
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Alarm.ACTION_SILENCE) Alarm.silence(context)
+        when (intent.action) {
+            // only offered to people who may silence; checked again here
+            Alarm.ACTION_SILENCE -> if (Prefs(context).canSilence || !Alarm.realAlarm()) Alarm.silence(context)
+            Alarm.ACTION_ACK -> {
+                val pending = goAsync()      // keep the process alive while the request is made
+                Alarm.acknowledge(context, intent.getIntExtra("id", 0)) { pending.finish() }
+            }
+        }
     }
 }
 
@@ -187,15 +235,26 @@ class AlarmActivity : Activity() {
                 topMargin = (16 * dp).toInt()
             }
         }
+        val id = i.getIntExtra("id", 0)
+        val canSilence = id == 0 || Prefs(this).canSilence
+        if (id != 0) {
+            root.addView(button("Acknowledge") {
+                Alarm.acknowledge(this, id) { ok -> if (ok) finish() }
+            })
+        }
         root.addView(button("Open the map") {
-            Alarm.silence(this)
+            if (canSilence) Alarm.silence(this)      // a viewer's alarm keeps sounding until it is acknowledged
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             finish()
         })
-        root.addView(button("Silence") {
-            Alarm.silence(this)
-            finish()
-        })
+        if (canSilence) {
+            root.addView(button("Silence") {
+                Alarm.silence(this)
+                finish()
+            })
+        } else {
+            root.addView(text("The alarm stops when the emergency is acknowledged.", 15f))
+        }
         setContentView(root)
     }
 }

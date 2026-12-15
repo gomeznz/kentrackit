@@ -53,7 +53,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationC
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
-        Alarm.shared.silence()
+        // tapping the notification opens the app; it only quietens the alarm for those who may silence
+        Alarm.shared.silenceIfAllowed()
         completionHandler()
     }
 }

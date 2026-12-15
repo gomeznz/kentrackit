@@ -85,7 +85,7 @@ history are kept.
 |---|---|
 | Administrator | Everything: settings, users, backups, plus all of the below |
 | Dispatcher | Live map, acknowledge alerts, draw/edit zones, name units, reports, CSV exports |
-| Viewer | Live map and reports, read-only. Can silence an alarm on their own screen but not acknowledge it |
+| Viewer | Live map and reports, read-only. Can acknowledge an emergency (recorded against their name) but can't silence the alarm, and can't acknowledge other alerts |
 
 Any user can be limited to certain units. They then only see those units on the map, in
 history, alerts, reports and exports (alerts not tied to a unit are shown to everyone).

@@ -21,13 +21,17 @@ import time
 from . import config as config_mod
 from . import twofactor
 
+# Emergencies: everyone who can see one can acknowledge it ("ack_emergency"), which stops the alarm
+# everywhere and puts their name on it. Only dispatchers and administrators can silence the alarm
+# on their own screen or phone without acknowledging ("silence"): a viewer must not be able to
+# make an alarm go quiet with nothing recorded. "ack" is every other kind of alert.
 ROLES = {
     "admin": {"label": "Administrator",
-              "perms": ["view", "reports", "export", "ack", "zones", "units", "poll", "listen", "talk", "settings", "users",
-                        "backup", "radios"]},
-    "dispatcher": {"label": "Dispatcher", "perms": ["view", "reports", "export", "ack", "zones", "units", "poll", "listen",
-                                                    "talk", "radios"]},
-    "viewer": {"label": "Viewer", "perms": ["view", "reports", "radios"]},
+              "perms": ["view", "reports", "export", "ack", "ack_emergency", "silence", "zones", "units", "poll", "listen",
+                        "talk", "settings", "users", "backup", "radios"]},
+    "dispatcher": {"label": "Dispatcher", "perms": ["view", "reports", "export", "ack", "ack_emergency", "silence", "zones",
+                                                    "units", "poll", "listen", "talk", "radios"]},
+    "viewer": {"label": "Viewer", "perms": ["view", "reports", "radios", "ack_emergency"]},
 }
 
 SESSION_IDLE_S = 12 * 3600          # normal login: signed out after 12 h without use

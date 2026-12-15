@@ -1007,9 +1007,17 @@ def make_handler(app):
             # ---- alerts
             m = ACK_RE.match(p)
             if m or p == "/api/alerts/ack-all":
-                if not self._need("ack"):
+                # Dispatchers and administrators acknowledge anything. A viewer acknowledges
+                # emergencies only: it is the one way a viewer can stop that alarm, and it is recorded.
+                everything = app.auth.can(self.user, "ack")
+                if not everything and not self._need("ack_emergency"):
                     return
-                visible = [a["id"] for a in app.store.alerts(True, 5000) if self._sees(a["unit_id"])]
+                open_now = [a for a in app.store.alerts(True, 5000) if self._sees(a["unit_id"])]
+                if not everything:
+                    if m and any(a["id"] == int(m.group(1)) and a["severity"] != "critical" for a in open_now):
+                        return self._json({"error": "Only a dispatcher or administrator can acknowledge that alert"}, 403)
+                    open_now = [a for a in open_now if a["severity"] == "critical"]
+                visible = [a["id"] for a in open_now]
                 ids = [i for i in ([int(m.group(1))] if m else visible) if i in visible]
                 return self._ack(ids, body.get("note", ""))
             if p == "/api/alerts/test":

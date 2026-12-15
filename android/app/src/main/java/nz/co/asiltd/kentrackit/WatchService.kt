@@ -159,6 +159,7 @@ class WatchService : Service() {
                 if (code != 200) throw java.io.IOException("HTTP $code")
                 backoff = 2_000L
                 clearSignIn()
+                refreshRole()
                 val parser = SseParser { ev, data -> onEvent(ev, data) }
                 c.inputStream.bufferedReader().use { r ->
                     while (running) {
@@ -172,6 +173,22 @@ class WatchService : Service() {
             if (!running) break
             sleep(backoff)
             backoff = minOf(backoff * 2, 60_000L)
+        }
+    }
+
+    /**
+     * What this person may do with an emergency alarm. A server from before the rule existed lists
+     * neither permission: there everyone could silence, so that stays.
+     */
+    private fun refreshRole() {
+        try {
+            val r = Api.request(this, "GET", "/api/me")
+            if (r.code != 200) return
+            val arr = JSONObject(r.body).optJSONArray("perms") ?: return
+            val perms = (0 until arr.length()).map { arr.optString(it) }.toSet()
+            prefs.canSilence = "silence" in perms || "ack_emergency" !in perms
+        } catch (e: Exception) {
+            // keep what we knew
         }
     }
 

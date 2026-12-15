@@ -16,6 +16,12 @@ final class Prefs {
         get { d.bool(forKey: "sharing") }
         set { d.set(newValue, forKey: "sharing") }
     }
+    /// May this person silence an emergency alarm on this phone without acknowledging it?
+    /// Dispatchers and administrators may; a viewer may only acknowledge. Learned from the server.
+    var canSilence: Bool {
+        get { d.bool(forKey: "can_silence") }
+        set { d.set(newValue, forKey: "can_silence") }
+    }
     /// Watch for emergencies (while the app runs, or in the background while sharing location).
     var watchAlerts: Bool {
         get { d.object(forKey: "watch") as? Bool ?? true }

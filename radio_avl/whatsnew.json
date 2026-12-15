@@ -2,6 +2,23 @@
   "_help": "Newest release first. Each user sees the releases newer than the last one they've seen, once. Add a release at the top and bump VERSION in main.py to match. An item with \"perm\" is only shown to users with that permission (e.g. settings = administrators). An item with \"only\": \"box\" or \"hosted\" is only shown on a site box or on the hosted service.",
   "releases": [
     {
+      "version": "0.20",
+      "date": "2026-12-15",
+      "title": "Who can silence an emergency",
+      "items": [
+        {
+          "icon": "🚨",
+          "title": "Viewers acknowledge, they don't silence",
+          "text": "A viewer can no longer silence an emergency alarm on their own screen. Instead they can acknowledge it, which stops the alarm for everyone and records their name. Dispatchers and administrators can still do both: silence on their own screen, or acknowledge. Viewers still can't acknowledge other kinds of alert."
+        },
+        {
+          "icon": "📱",
+          "title": "The same on phones",
+          "text": "The next version of the phone app adds an Acknowledge button to the emergency alarm, and shows Silence only to dispatchers and administrators."
+        }
+      ]
+    },
+    {
       "version": "0.19",
       "date": "2026-12-15",
       "title": "Logging, and a tidier side panel",

@@ -28,7 +28,7 @@ object Channels {
     fun create(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         val emergency = NotificationChannel(EMERGENCY, "Emergencies", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "A unit's emergency button. Sounds an alarm until you silence it."
+            description = "A unit's emergency button. Sounds an alarm until it is acknowledged."
             // The app plays its own looping alarm, so the channel itself stays silent.
             setSound(null, null)
             enableVibration(true)
@@ -85,6 +85,14 @@ class Prefs(context: Context) {
     var intervalS: Int
         get() = p.getInt("interval_s", 15)
         set(v) = p.edit().putInt("interval_s", v).apply()
+
+    /**
+     * May this person silence an emergency alarm on this phone without acknowledging it?
+     * Dispatchers and administrators may; a viewer may only acknowledge. Learned from the server.
+     */
+    var canSilence: Boolean
+        get() = p.getBoolean("can_silence", false)
+        set(v) = p.edit().putBoolean("can_silence", v).apply()
 
     /** The newest app build already offered, so the same update isn't offered over and over. */
     var offeredUpdate: Int

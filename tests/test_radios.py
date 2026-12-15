@@ -257,3 +257,47 @@ def test_crew_photos_on_the_hosted_service():
     finally:
         hub.shutdown()
         srv.shutdown()
+
+
+def test_who_can_silence_and_acknowledge_an_emergency(box):
+    """For compliance a viewer can't make an emergency alarm go quiet unrecorded: they have no
+    "silence", only "acknowledge" (their name goes on it). Dispatchers and administrators have both.
+    A viewer still can't acknowledge ordinary alerts."""
+    app = box
+    srv = web.serve(app)
+    base = f"http://127.0.0.1:{app.cfg['web']['port']}"
+    try:
+        app.auth.save_user({"username": "admin", "password": "password123", "role": "admin"})
+        app.auth.save_user({"username": "disp", "password": "password123", "role": "dispatcher"})
+        app.auth.save_user({"username": "wall", "password": "password123", "role": "viewer", "display_name": "Wall screen"})
+        app.auth.save_user({"username": "narrow", "password": "password123", "role": "viewer", "units": ["U00009"]})
+        c = {}
+        for u in ("admin", "disp", "wall", "narrow"):
+            c[u] = Client(base)
+            c[u]("POST", "/api/login", {"username": u, "password": "password123"})
+        perms = lambda u: set(c[u]("GET", "/api/me")[1]["perms"])
+        assert {"ack", "ack_emergency", "silence"} <= perms("admin") and {"ack", "ack_emergency", "silence"} <= perms("disp")
+        assert "ack_emergency" in perms("wall") and not {"ack", "silence"} & perms("wall")
+
+        emerg = app.alerts.raise_alert("emergency", "EMERGENCY from Truck 1", "U00001")["id"]
+        zone = app.alerts.raise_alert("enter", "Truck 1 entered Depot", "U00001")["id"]
+        late = app.alerts.raise_alert("overdue", "Truck 2 overdue", "U00002")["id"]
+        # a viewer: not ordinary alerts, and "acknowledge all" takes only the emergency
+        assert c["wall"]("POST", f"/api/alerts/{zone}/ack", {})[0] == 403
+        assert c["wall"]("POST", f"/api/alerts/{late}/ack", {})[0] == 403
+        # one limited to other units can't touch an emergency they can't see
+        assert c["narrow"]("POST", f"/api/alerts/{emerg}/ack", {})[1]["ids"] == []
+        assert c["narrow"]("POST", "/api/alerts/ack-all", {})[1]["ids"] == []
+        code, r = c["wall"]("POST", "/api/alerts/ack-all", {})
+        assert code == 200 and r["ids"] == [emerg]
+        still_open = {a["id"] for a in app.store.alerts(True)}
+        assert still_open == {zone, late}
+        done = [a for a in app.store.alerts() if a["id"] == emerg][0]
+        assert "by Wall screen" in done["ack_note"]           # their name is on it
+        # the banner's own button (one alert, with a note) works for a viewer too
+        e2 = app.alerts.raise_alert("emergency", "EMERGENCY from Truck 2", "U00002")["id"]
+        assert c["wall"]("POST", f"/api/alerts/{e2}/ack", {"note": "Emergency acknowledged"})[1]["ids"] == [e2]
+        # dispatchers still acknowledge everything
+        assert sorted(c["disp"]("POST", "/api/alerts/ack-all", {})[1]["ids"]) == sorted([zone, late])
+    finally:
+        srv.shutdown()

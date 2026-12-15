@@ -28,7 +28,9 @@
   $("p-report").hidden = !can("reports");
   $("a-ack-all").hidden = !can("ack");
   $("z-add-circle").hidden = $("z-add-poly").hidden = !can("zones");
-  $("em-ack").hidden = !can("ack"); $("em-silence").hidden = can("ack");
+  // Anyone who sees an emergency can acknowledge it. Only dispatchers and administrators can
+  // silence it on their own screen; for a viewer the alarm stops when someone acknowledges.
+  $("em-ack").hidden = !(can("ack") || can("ack_emergency")); $("em-silence").hidden = !can("silence");
 
   // ---- map -----------------------------------------------------------
   const map = L.map("map", { zoomControl: true }).setView(cfg.map.center, cfg.map.zoom);
@@ -601,7 +603,7 @@
       const body = el("div", "a-body", a.detail);
       const act = el("div", "a-act");
       if (a.lat != null) { const b = el("button", null, "Show"); b.onclick = () => { map.setView([a.lat, a.lon], Math.max(map.getZoom(), 16)); if (a.unit_id && units.has(a.unit_id)) select(a.unit_id); }; act.appendChild(b); }
-      if (!a.ack_time && can("ack")) { const b = el("button", null, "Acknowledge"); b.onclick = () => post(`/api/alerts/${a.id}/ack`, {}); act.appendChild(b); }
+      if (!a.ack_time && (can("ack") || (a.severity === "critical" && can("ack_emergency")))) { const b = el("button", null, "Acknowledge"); b.onclick = () => post(`/api/alerts/${a.id}/ack`, {}); act.appendChild(b); }
       else if (!a.ack_time) act.appendChild(el("span", "muted", "Waiting for a dispatcher"));
       else act.appendChild(el("span", "muted", "✓ " + (a.ack_note || "acknowledged") + " " + clock(a.ack_time)));
       li.append(head, body, act);
@@ -630,7 +632,7 @@
     refreshIcons();
   }
   const silenced = new Set();
-  $("em-silence").onclick = () => { for (const a of openAlerts()) silenced.add(a.id); KTSound.alarmStop(); };
+  $("em-silence").onclick = () => { if (!can("silence")) return; for (const a of openAlerts()) silenced.add(a.id); KTSound.alarmStop(); };
   $("em-ack").onclick = () => {
     for (const a of openAlerts().filter((x) => x.severity === "critical")) post(`/api/alerts/${a.id}/ack`, { note: "Emergency acknowledged" });
   };

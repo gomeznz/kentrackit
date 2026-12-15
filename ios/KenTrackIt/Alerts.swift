@@ -44,6 +44,7 @@ final class AlertWatcher {
                 guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.userAuthenticationRequired) }
                 connected = true
                 backoff = 2
+                Task.detached { await Alarm.refreshRole() }
                 let parser = SseParser { [weak self] ev, data in self?.handle(ev, data) }
                 // split lines ourselves: AsyncBytes.lines drops the empty lines that end each event
                 var buf = Data()
@@ -80,7 +81,9 @@ final class AlertWatcher {
                 }
             }
         case "alert_ack":
-            DispatchQueue.main.async { Alarm.shared.acknowledged(id: id) }
+            // the server lists every alert that was acknowledged
+            let ids = (obj["ids"] as? [Int]) ?? (id != 0 ? [id] : [])
+            DispatchQueue.main.async { for i in ids { Alarm.shared.acknowledged(id: i) } }
         default:
             break
         }
@@ -88,7 +91,11 @@ final class AlertWatcher {
 }
 
 /// An emergency on the phone: a notification, and while the app is on screen a full-screen alarm
-/// with a looping sound until someone silences it.
+/// with a looping sound.
+///
+/// Anyone can acknowledge it from here, which stops it on every screen and phone and records their
+/// name. Only dispatchers and administrators can silence it on this phone alone
+/// (`Prefs.canSilence`); a viewer has no way to make it go quiet unrecorded.
 final class Alarm {
     static let shared = Alarm()
     private var player: AVAudioPlayer?
@@ -113,7 +120,7 @@ final class Alarm {
         }
         if UIApplication.shared.applicationState == .active {
             startSound()
-            showScreen(title: title, text: text)
+            showScreen(id: id, title: title, text: text)
         }
     }
 
@@ -154,6 +161,51 @@ final class Alarm {
         screen?.dismiss(animated: true)
     }
 
+    /// Is a real emergency ringing (not just the test alarm)?
+    var realAlarm: Bool { active.contains { $0 != 0 } }
+
+    /// May the alarm be silenced on this phone right now? Always for the test alarm, which has
+    /// nothing on the server to acknowledge.
+    var maySilence: Bool { Prefs.shared.canSilence || !realAlarm }
+
+    /// Silence, if this person is allowed to. Used where the request didn't come from a button
+    /// that is only shown to those who may (tapping a notification, say).
+    func silenceIfAllowed() {
+        if maySilence { silence() }
+    }
+
+    /// Takes the alarm screen away without stopping the sound, to get at the map behind it.
+    func hideScreen() {
+        screen?.dismiss(animated: true)
+    }
+
+    /// Acknowledge every emergency ringing here, on KenTrackIt, as this person. That stops the
+    /// alarm everywhere, this phone included, and is recorded against their name.
+    func acknowledgeAll(done: @escaping (Bool) -> Void) {
+        let ids = active.filter { $0 != 0 }
+        Task {
+            var ok = !ids.isEmpty
+            for id in ids {
+                let r = try? await Api.request("POST", "/api/alerts/\(id)/ack", json: ["note": "Emergency acknowledged on a phone"])
+                if r?.0 != 200 { ok = false }
+            }
+            let worked = ok
+            await MainActor.run {
+                if worked { for id in ids { self.acknowledged(id: id) } }
+                done(worked)
+            }
+        }
+    }
+
+    /// What this person may do with an emergency alarm. A server from before the rule existed
+    /// lists neither permission: there everyone could silence, so that stays.
+    static func refreshRole() async {
+        guard let (code, data) = try? await Api.request("GET", "/api/me"), code == 200,
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let perms = obj["perms"] as? [String] else { return }
+        Prefs.shared.canSilence = perms.contains("silence") || !perms.contains("ack_emergency")
+    }
+
     /// Acknowledged on KenTrackIt (by anyone): take it off this phone.
     func acknowledged(id: Int) {
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["alert-\(id)"])
@@ -166,13 +218,13 @@ final class Alarm {
         active.remove(0)
     }
 
-    private func showScreen(title: String, text: String) {
+    private func showScreen(id: Int, title: String, text: String) {
         if let s = screen {
             s.update(title: title, text: text)
             return
         }
         guard let top = UIApplication.shared.topViewController() else { return }
-        let vc = AlarmViewController(title: title, text: text)
+        let vc = AlarmViewController(title: title, text: text, test: id == 0)
         screen = vc
         top.present(vc, animated: true)
     }
@@ -182,7 +234,11 @@ final class AlarmViewController: UIViewController {
     private let titleLabel = UILabel()
     private let textLabel = UILabel()
 
-    init(title: String, text: String) {
+    private let isTest: Bool
+    private let note = UILabel()
+
+    init(title: String, text: String, test: Bool) {
+        isTest = test
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .fullScreen
         update(title: title, text: text)
@@ -219,11 +275,31 @@ final class AlarmViewController: UIViewController {
             b.heightAnchor.constraint(equalToConstant: 60).isActive = true
             return b
         }
-        let stack = UIStackView(arrangedSubviews: [
-            big, titleLabel, textLabel,
-            button("Open the map") { Alarm.shared.silence() },
-            button("Silence") { Alarm.shared.silence() },
-        ])
+        // Everyone can acknowledge. Only dispatchers and administrators get Silence; for a viewer
+        // the alarm keeps sounding behind the map until someone acknowledges it.
+        let canSilence = isTest || Prefs.shared.canSilence
+        var rows: [UIView] = [big, titleLabel, textLabel]
+        if !isTest {
+            rows.append(button("Acknowledge") { [weak self] in
+                Alarm.shared.acknowledgeAll { ok in
+                    if !ok { self?.note.text = "Couldn't acknowledge. Open the map and try there." }
+                }
+            })
+        }
+        rows.append(button("Open the map") {
+            if canSilence { Alarm.shared.silence() } else { Alarm.shared.hideScreen() }
+        })
+        if canSilence {
+            rows.append(button("Silence") { Alarm.shared.silence() })
+        } else {
+            note.text = "The alarm stops when the emergency is acknowledged."
+        }
+        note.textColor = .white
+        note.textAlignment = .center
+        note.numberOfLines = 0
+        note.font = .systemFont(ofSize: 15)
+        rows.append(note)
+        let stack = UIStackView(arrangedSubviews: rows)
         stack.axis = .vertical
         stack.spacing = 18
         stack.setCustomSpacing(36, after: textLabel)
